@@ -352,6 +352,8 @@ def heuristic_extract(transcript: str) -> Extraction:
     followup = _followup(symptoms, meds_taken, missed_names)
     red_words = [word for word in _RED_WORDS if word in lower]
 
+    followup_question = followup.get("question", "") if isinstance(followup, dict) else followup
+
     return Extraction(
         transcript_quality=quality,  # type: ignore[arg-type]
         symptoms=symptoms,
@@ -362,7 +364,7 @@ def heuristic_extract(transcript: str) -> Extraction:
         environment_risks=risks,  # type: ignore[arg-type]
         downplaying=bool(symptoms) and hinted,
         red_flag_words=red_words,
-        needs_followup_question=followup,  # type: ignore[arg-type]
+        needs_followup_question=followup_question,  # type: ignore[arg-type]
         one_line_summary=_summary_line(labels, meds_taken, mood, hinted),
     )
 
@@ -437,15 +439,30 @@ def _risks(lower: str) -> list[str]:
     return risks
 
 
-def _followup(symptoms: list[Symptom], meds: str, missed: list[str]) -> str:
+def _followup(symptoms: list[Symptom], meds: str, missed: list[str]) -> dict:
     kinds = {symptom.kind for symptom in symptoms}
     if kinds & {"fall", "slip"}:
-        return "fall_hurt"
+        return {
+            "action": "fall_hurt",
+            "question": "Koi chot to nahi lagi? Kaisa feel ho raha hai?",
+            "reason": "fall or slip detected - need to assess injury",
+            "merge_into": "fall",
+        }
     if "dizziness" in kinds:
-        return "dizziness_when"
+        return {
+            "action": "ask_followup",
+            "question": "Chakkar subah tha ya shaam ko? Girne jaisa laga?",
+            "reason": "dizziness timing and fall risk unclear",
+            "merge_into": "dizziness",
+        }
     if meds == "no" and not missed:
-        return "meds_why"
-    return "none"
+        return {
+            "action": "meds_why",
+            "question": "Dawai kyun nahi li? Koi side effect to nahi?",
+            "reason": "medication not taken - need to understand why",
+            "merge_into": "meds",
+        }
+    return {"action": "none", "question": "", "reason": "", "merge_into": ""}
 
 
 def _summary_line(labels: list[str], meds: str, mood: str, hinted: bool) -> str:

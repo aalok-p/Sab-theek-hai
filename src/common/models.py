@@ -32,7 +32,7 @@ SymptomKind = Literal[
 
 SeverityHint = Literal["none_stated", "mild", "moderate", "severe"]
 Level = Literal["green", "amber", "red"]
-FollowUp = Literal["none", "dizziness_when", "fall_hurt", "meds_why"]
+FollowUp = str
 EnvironmentRisk = Literal[
     "closed_room_heating", "fog_outdoors", "slippery_floor", "none"
 ]
