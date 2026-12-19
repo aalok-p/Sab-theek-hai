@@ -212,6 +212,22 @@ def recent_alerts(family_id: str, limit: int = 10) -> list[dict]:
     return [from_dynamo(item) for item in response.get("Items", [])]
 
 
+def update_alert(family_id: str, sk: str, updates: dict) -> None:
+    names = {}
+    values = {}
+    parts = []
+    for index, (key, value) in enumerate(updates.items()):
+        names[f"#f{index}"] = key
+        values[f":v{index}"] = to_dynamo(value)
+        parts.append(f"#f{index} = :v{index}")
+    alerts_table().update_item(
+        Key={"family_id": family_id, "sk": sk},
+        UpdateExpression="SET " + ", ".join(parts),
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+    )
+
+
 def ack_alert(family_id: str, sk: str, by: str, at: str) -> None:
     alerts_table().update_item(
         Key={"family_id": family_id, "sk": sk},

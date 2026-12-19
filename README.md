@@ -105,14 +105,17 @@ Sab-theek-hai/
     set_webhook.sh          # Telegram setWebhook with secret token
   tests/
     fixtures/transcripts.jsonl
-    test_models.py          # 7 tests
+    test_models.py          # 8 tests
     test_rules.py           # 22 tests, one per rule id + boundaries
-    test_safety.py          # 15 forbidden + 10 safe strings
+    test_safety.py          # 15 forbidden + 10 safe strings + 3 more
     test_templates.py       # every template, fog/no fog, cold/warm
     test_agent.py           # offline agent contract
+    test_notify.py          # keyboards, ack, resend_unacked
+    test_dashboard.py       # token 403, payload, CORS, cache, mock
   web/                      # Vite + React dashboard
   layers/agent/requirements.txt
   docs/architecture.png
+  docs/handoff-person-a.md  # ack line, resend_unacked, DashboardFunction SAM
 ```
 
 ## How the agent listens for the unsaid
@@ -182,7 +185,7 @@ Table names are read from `TABLE_PARENTS`, `TABLE_CHECKINS`, `TABLE_ALERTS`,
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install boto3 pydantic strands-agents pytest
 
-pytest                                  # 83 passed in ~0.1s, no AWS needed
+pytest                                  # 97 passed in ~0.2s, no AWS needed
 python scripts/run_evals.py             # offline heuristic, no AWS
 # python scripts/run_evals.py --bedrock # real Strands / Bedrock agent
 python scripts/seed_demo_week.py --dry-run
@@ -199,8 +202,8 @@ boto3==1.45.5
 
 ### Current results
 
-`pytest` — **83 passed** (models 8, rules 22, safety 28, templates 14,
-agent contract 11).
+`pytest` — **97 passed** (models 8, rules 22, safety 28, templates 14,
+agent contract 11, notify/ack/resend 9, dashboard API 5).
 
 `python scripts/run_evals.py` (offline heuristic extractor) — **32/32**:
 
