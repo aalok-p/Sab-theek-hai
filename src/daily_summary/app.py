@@ -1,0 +1,94 @@
+"""daily_summary: one safe message per parent per evening (8 PM IST).
+
+Structured input only. The model may write the three or four lines, but the
+output goes through safety.py; if the filter trips, the fixed fallback built
+from rule ids is sent instead.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime
+
+from agent.agent import write_summary
+from src.common import db, i18n, notify
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+
+def _today() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def summary_input(row: dict) -> dict:
+    """The bits of a check-in the summary writer is allowed to see."""
+    extraction = row.get("extraction") or {}
+    return {
+        "date": row.get("date"),
+        "level": row.get("level", "green"),
+        "flags": row.get("flags", []),
+        "status": row.get("status"),
+        "mood": extraction.get("mood"),
+        "meds_taken": extraction.get("meds_taken"),
+        "symptoms": [item.get("kind") for item in extraction.get("symptoms", [])],
+        "downplaying": extraction.get("downplaying"),
+        "summary": extraction.get("one_line_summary"),
+        "weather": row.get("weather"),
+    }
+
+
+def summarize_parent(parent: dict, date: str | None = None, dry_run: bool = False) -> dict:
+    date = date or _today()
+    parent_id = parent["parent_id"]
+    rows = db.recent_checkins(parent_id, 7)
+    if not rows:
+        return {"parent_id": parent_id, "sent": False, "reason": "no history"}
+
+    today = next((row for row in rows if row.get("date") == date), rows[0])
+    level = today.get("level", "green")
+    flags = today.get("flags", [])
+    days = [summary_input(row) for row in rows]
+
+    fallback = i18n.render_summary_fallback(parent, level, flags)
+    text = write_summary(parent, date, level, flags, days, fallback)
+
+    channels = notify.notify(
+        parent.get("family_id", "fam1"),
+        level,
+        text,
+        parent=parent,
+        dry_run=dry_run,
+        store_alert=False,  # a summary is not an alert
+        email=True,  # the email backup from the plan
+        buttons=False,
+    )
+    return {
+        "parent_id": parent_id,
+        "date": date,
+        "level": level,
+        "sent": bool(channels) or dry_run,
+        "channels": channels,
+        "text": text,
+    }
+
+
+def lambda_handler(event, context):  # pragma: no cover - AWS entry point
+    dry_run = bool(os.environ.get("DRY_RUN")) or bool((event or {}).get("dry_run"))
+    date = (event or {}).get("date")
+
+    if (event or {}).get("parent_id"):
+        parents = [db.get_parent(event["parent_id"])]
+        parents = [parent for parent in parents if parent]
+    else:
+        parents = [parent for parent in db.all_parents() if not parent.get("paused")]
+
+    results = []
+    for parent in parents:
+        try:
+            results.append(summarize_parent(parent, date, dry_run=dry_run))
+        except Exception:
+            logger.exception("summary failed for %s", parent.get("parent_id"))
+            results.append({"parent_id": parent.get("parent_id"), "sent": False})
+    return {"summaries": results}

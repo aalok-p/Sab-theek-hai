@@ -1,0 +1,209 @@
+{
+  "parent": {
+    "name": "Papa",
+    "city": "Belagavi"
+  },
+  "today": {
+    "level": "amber",
+    "summary": "Said he was fine, hinted at dizziness, missed tablet.",
+    "date": "2026-12-19"
+  },
+  "days": [
+    {
+      "date": "2026-12-19",
+      "status": "replied",
+      "level": "amber",
+      "flags": [
+        "amber_dizzy_2_of_7",
+        "amber_meds_2_of_7",
+        "amber_dizzy_and_meds",
+        "amber_downplay_3"
+      ],
+      "mood": "neutral",
+      "symptoms": [
+        {
+          "kind": "dizziness",
+          "stated_directly": false
+        }
+      ],
+      "meds_taken": "no",
+      "evidence": [
+        "Said he was fine, hinted at dizziness, missed tablet.",
+        "Said it was nothing, mentioned mild dizziness."
+      ],
+      "summary": "Said he was fine, hinted at dizziness, missed tablet.",
+      "weather": {
+        "temp_c": 9.0,
+        "temp_min_c": 6.0,
+        "summary": "cold, fog",
+        "fog": true,
+        "rain": false
+      },
+      "seeded": false
+    },
+    {
+      "date": "2026-12-18",
+      "status": "replied",
+      "level": "amber",
+      "flags": [
+        "amber_dizzy_2_of_7",
+        "amber_meds_2_of_7",
+        "amber_dizzy_and_meds",
+        "amber_downplay_3"
+      ],
+      "mood": "low",
+      "symptoms": [
+        {
+          "kind": "dizziness",
+          "stated_directly": false
+        }
+      ],
+      "meds_taken": "partial",
+      "evidence": [
+        "Quiet and low, hinted at dizziness, tablet partly taken.",
+        "Quiet today, hinted at dizziness again."
+      ],
+      "summary": "Quiet and low, hinted at dizziness, tablet partly taken.",
+      "weather": {
+        "temp_c": 8.0,
+        "temp_min_c": 5.0,
+        "summary": "cold, fog",
+        "fog": true,
+        "rain": false
+      },
+      "seeded": true
+    },
+    {
+      "date": "2026-12-17",
+      "status": "replied",
+      "level": "amber",
+      "flags": [
+        "amber_dizzy_and_meds",
+        "amber_activity"
+      ],
+      "mood": "neutral",
+      "symptoms": [
+        {
+          "kind": "slip",
+          "stated_directly": true
+        }
+      ],
+      "meds_taken": "yes",
+      "evidence": [
+        "Slipped in fog, skipped the walk, says he is fine.",
+        "Slipped in the fog, skipped the morning walk."
+      ],
+      "summary": "Slipped in fog, skipped the walk, says he is fine.",
+      "weather": {
+        "temp_c": 9.0,
+        "temp_min_c": 6.0,
+        "summary": "cold, fog",
+        "fog": true,
+        "rain": false
+      },
+      "seeded": true
+    },
+    {
+      "date": "2026-12-16",
+      "status": "replied",
+      "level": "amber",
+      "flags": [
+        "amber_dizzy_and_meds"
+      ],
+      "mood": "neutral",
+      "symptoms": [
+        {
+          "kind": "dizziness",
+          "stated_directly": false
+        }
+      ],
+      "meds_taken": "yes",
+      "evidence": [
+        "Said he was fine but hinted at dizziness.",
+        "Said he was fine, then mentioned mild dizziness."
+      ],
+      "summary": "Said he was fine but hinted at dizziness.",
+      "weather": {
+        "temp_c": 14.0,
+        "temp_min_c": 8.0,
+        "summary": "cold",
+        "fog": false,
+        "rain": false
+      },
+      "seeded": true
+    },
+    {
+      "date": "2026-12-15",
+      "status": "replied",
+      "level": "green",
+      "flags": [],
+      "mood": "neutral",
+      "symptoms": [],
+      "meds_taken": "no",
+      "evidence": [
+        "Missed the BP tablet."
+      ],
+      "summary": "Missed the BP tablet.",
+      "weather": {
+        "temp_c": 18.0,
+        "temp_min_c": 11.0,
+        "summary": "cold",
+        "fog": false,
+        "rain": false
+      },
+      "seeded": true
+    },
+    {
+      "date": "2026-12-14",
+      "status": "replied",
+      "level": "green",
+      "flags": [],
+      "mood": "good",
+      "symptoms": [],
+      "meds_taken": "yes",
+      "evidence": [
+        "Fine, took medicine, cheerful morning."
+      ],
+      "summary": "Fine, took medicine, cheerful morning.",
+      "weather": {
+        "temp_c": 22.0,
+        "temp_min_c": 14.5,
+        "summary": "clear",
+        "fog": false,
+        "rain": false
+      },
+      "seeded": true
+    },
+    {
+      "date": "2026-12-13",
+      "status": "replied",
+      "level": "green",
+      "flags": [],
+      "mood": "good",
+      "symptoms": [],
+      "meds_taken": "yes",
+      "evidence": [
+        "Fine, took medicine."
+      ],
+      "summary": "Fine, took medicine.",
+      "weather": {
+        "temp_c": 21.0,
+        "temp_min_c": 14.0,
+        "summary": "clear",
+        "fog": false,
+        "rain": false
+      },
+      "seeded": true
+    }
+  ],
+  "alerts": [
+    {
+      "ts": "2026-12-12T18:40:00+05:30",
+      "level": "red",
+      "text": "Alert: Papa mentioned chest pain and breathlessness. Please call now. If you cannot reach him, call 112 or 108.",
+      "acked_by": "Divya",
+      "acked_at": "2026-12-12T18:52:00+05:30"
+    }
+  ],
+  "seeded_days": 6
+}

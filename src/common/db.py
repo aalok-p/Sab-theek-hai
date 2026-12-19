@@ -1,0 +1,237 @@
+"""DynamoDB helpers.
+
+Five small on-demand tables (build plan section 7):
+
+parents        pk parent_id
+family_contacts pk family_id, sk contact_id
+checkins       pk parent_id, sk date
+alerts         pk family_id, sk ts#alert_id
+updates_seen   pk update_id, TTL 24h (Telegram dedupe)
+
+Only this module knows the key names, so a rename stays in one place.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from decimal import Decimal
+from typing import Any
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+logger = logging.getLogger(__name__)
+
+_resource = None
+
+
+def _dynamo():
+    global _resource
+    if _resource is None:
+        _resource = boto3.resource("dynamodb", region_name=os.environ.get("AWS_REGION"))
+    return _resource
+
+
+def _table(env_name: str, default: str):
+    return _dynamo().Table(os.environ.get(env_name, default))
+
+
+def checkins_table():
+    return _table("TABLE_CHECKINS", "checkins")
+
+
+def parents_table():
+    return _table("TABLE_PARENTS", "parents")
+
+
+def contacts_table():
+    return _table("TABLE_CONTACTS", "family_contacts")
+
+
+def alerts_table():
+    return _table("TABLE_ALERTS", "alerts")
+
+
+def updates_table():
+    return _table("TABLE_UPDATES", "updates_seen")
+
+
+# ---------------------------------------------------------------------------
+# Decimal <-> plain conversion (DynamoDB does not accept floats)
+# ---------------------------------------------------------------------------
+
+
+def to_dynamo(value: Any) -> Any:
+    if isinstance(value, float):
+        return Decimal(str(value))
+    if isinstance(value, dict):
+        return {key: to_dynamo(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [to_dynamo(item) for item in value]
+    return value
+
+
+def from_dynamo(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, dict):
+        return {key: from_dynamo(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [from_dynamo(item) for item in value]
+    return value
+
+
+def ttl_seconds(days: int = 30) -> int:
+    return int(time.time()) + days * 86400
+
+
+# ---------------------------------------------------------------------------
+# parents
+# ---------------------------------------------------------------------------
+
+
+def get_parent(parent_id: str) -> dict | None:
+    response = parents_table().get_item(Key={"parent_id": parent_id})
+    item = response.get("Item")
+    return from_dynamo(item) if item else None
+
+
+def put_parent(parent: dict) -> None:
+    parents_table().put_item(Item=to_dynamo(parent))
+
+
+def parents_for_family(family_id: str) -> list[dict]:
+    response = parents_table().scan(
+        FilterExpression=Key("family_id").eq(family_id)
+    )
+    return [from_dynamo(item) for item in response.get("Items", [])]
+
+
+def all_parents() -> list[dict]:
+    """For the 8 PM summary and the sweeper: under 20 items, a scan is fine."""
+    items: list[dict] = []
+    kwargs: dict[str, Any] = {}
+    while True:
+        response = parents_table().scan(**kwargs)
+        items.extend(response.get("Items", []))
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            break
+        kwargs["ExclusiveStartKey"] = last
+    return [from_dynamo(item) for item in items]
+
+
+# ---------------------------------------------------------------------------
+# family_contacts
+# ---------------------------------------------------------------------------
+
+
+def list_contacts(family_id: str) -> list[dict]:
+    response = contacts_table().query(
+        KeyConditionExpression=Key("family_id").eq(family_id)
+    )
+    return [from_dynamo(item) for item in response.get("Items", [])]
+
+
+def get_contact(family_id: str, contact_id: str) -> dict | None:
+    response = contacts_table().get_item(
+        Key={"family_id": family_id, "contact_id": contact_id}
+    )
+    item = response.get("Item")
+    return from_dynamo(item) if item else None
+
+
+def put_contact(contact: dict) -> None:
+    contacts_table().put_item(Item=to_dynamo(contact))
+
+
+# ---------------------------------------------------------------------------
+# checkins
+# ---------------------------------------------------------------------------
+
+
+def get_checkin(parent_id: str, date: str) -> dict | None:
+    response = checkins_table().get_item(
+        Key={"parent_id": parent_id, "date": date}
+    )
+    item = response.get("Item")
+    return from_dynamo(item) if item else None
+
+
+def recent_checkins(parent_id: str, limit: int = 7) -> list[dict]:
+    """Newest first, exactly the access pattern the dashboard uses."""
+    response = checkins_table().query(
+        KeyConditionExpression=Key("parent_id").eq(parent_id),
+        ScanIndexForward=False,
+        Limit=limit,
+    )
+    return [from_dynamo(item) for item in response.get("Items", [])]
+
+
+def put_checkin(checkin: dict) -> None:
+    item = dict(checkin)
+    item.setdefault("ttl", ttl_seconds(30))
+    checkins_table().put_item(Item=to_dynamo(item))
+
+
+def update_checkin(parent_id: str, date: str, updates: dict) -> None:
+    names = {}
+    values = {}
+    parts = []
+    for index, (key, value) in enumerate(updates.items()):
+        names[f"#f{index}"] = key
+        values[f":v{index}"] = to_dynamo(value)
+        parts.append(f"#f{index} = :v{index}")
+    checkins_table().update_item(
+        Key={"parent_id": parent_id, "date": date},
+        UpdateExpression="SET " + ", ".join(parts),
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+    )
+
+
+# ---------------------------------------------------------------------------
+# alerts
+# ---------------------------------------------------------------------------
+
+
+def put_alert(alert: dict) -> None:
+    item = dict(alert)
+    item.setdefault("sk", f"{item['ts']}#{item['alert_id']}")
+    alerts_table().put_item(Item=to_dynamo(item))
+
+
+def recent_alerts(family_id: str, limit: int = 10) -> list[dict]:
+    response = alerts_table().query(
+        KeyConditionExpression=Key("family_id").eq(family_id),
+        ScanIndexForward=False,
+        Limit=limit,
+    )
+    return [from_dynamo(item) for item in response.get("Items", [])]
+
+
+def ack_alert(family_id: str, sk: str, by: str, at: str) -> None:
+    alerts_table().update_item(
+        Key={"family_id": family_id, "sk": sk},
+        UpdateExpression="SET acked_by = :by, acked_at = :at",
+        ExpressionAttributeValues={":by": by, ":at": at},
+    )
+
+
+# ---------------------------------------------------------------------------
+# updates_seen (Telegram dedupe)
+# ---------------------------------------------------------------------------
+
+
+def claim_update(update_id: int) -> bool:
+    """True the first time Telegram sends an update, False on a retry."""
+    try:
+        updates_table().put_item(
+            Item={"update_id": str(update_id), "ttl": ttl_seconds(1)},
+            ConditionExpression="attribute_not_exists(update_id)",
+        )
+        return True
+    except updates_table().meta.client.exceptions.ConditionalCheckFailedException:
+        return False

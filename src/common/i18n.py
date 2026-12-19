@@ -1,0 +1,199 @@
+"""Every user-facing string, in one place.
+
+Templates keep the morning check-in predictable, warm and safe. No LLM writes
+the check-in, the nudge, the red-alert text or the fallback summary.
+
+Hindi is the demo language (build plan section 8). The strings are Hinglish on
+purpose: they match how the parent actually talks and they are easy for the
+family to read in the video. A Kannada or Marathi voice is a stretch goal; the
+same functions take a ``language`` argument so a second set can be dropped in.
+"""
+
+from __future__ import annotations
+
+from datetime import date as date_cls
+from typing import Any, Iterable
+
+DEFAULT_LANGUAGE = "hi-IN"
+
+# Four weekday-rotated openers and sign-offs: enough that it never sounds like
+# a recording, small enough to keep the message under 20 seconds.
+_OPENERS = [
+    "Namaste {name}.",
+    "{name}, namaste.",
+    "Namaste {name}, subah ki shubhkamnayein.",
+    "{name}, aapka subah ka haal?",
+]
+
+_CLOSINGS = [
+    "Apna khayal rakhna.",
+    "Aaram se lena.",
+    "Main sun raha hoon.",
+    "Dheere dheere batana.",
+]
+
+_FOLLOWUPS = {
+    "dizziness_when": "Chakkar kab aaya tha, aur kya aap gir toh nahi gaye?",
+    "fall_hurt": "Girte waqt kahin chot toh nahi lagi?",
+    "meds_why": "Dawai kyun nahi li, kya khatam ho gayi?",
+}
+
+_FLAG_LINES = {
+    "red_chest_breath": "Chest pain or breathlessness was mentioned.",
+    "red_fall_hurt": "A fall was mentioned.",
+    "red_speech_face": "A change in speech, face or alertness was mentioned.",
+    "red_faint": "Fainting was mentioned.",
+    "red_co_risk": "Closed-room heating was mentioned along with a symptom.",
+    "backstop_red_words": "A red-flag word was heard.",
+    "amber_co_env": "Heating in a closed room was mentioned.",
+    "amber_dizzy_2_of_7": "Dizziness came up more than once this week.",
+    "amber_meds_2_of_7": "A medicine was missed more than once this week.",
+    "amber_dizzy_and_meds": "Dizziness and a missed medicine came up this week.",
+    "amber_downplay_3": "On a few days he said he was fine while also mentioning a change.",
+    "amber_mood_3": "Mood has been low for a few days.",
+    "amber_activity": "A regular walk was stopped after a slip or fog.",
+}
+
+
+def _weekday_index(value: str | date_cls | None) -> int:
+    if isinstance(value, date_cls):
+        return value.weekday()
+    try:
+        return date_cls.fromisoformat(str(value)[:10]).weekday()
+    except (TypeError, ValueError):
+        return 0
+
+
+def _pick(values: list[str], index: int) -> str:
+    return values[index % len(values)]
+
+
+def _temp(weather: dict[str, Any]) -> float | None:
+    for key in ("temp_c", "temp_min_c"):
+        value = weather.get(key)
+        if value is not None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def render_checkin(
+    parent: dict[str, Any],
+    weather: dict[str, Any] | None,
+    date: str | date_cls | None = None,
+    language: str = DEFAULT_LANGUAGE,  # noqa: ARG001 - reserved for a second language
+) -> str:
+    """The morning voice script: weather, medicines, one open question."""
+    weather = weather or {}
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    city = parent.get("city") or "gaon"
+    temp = _temp(weather)
+    temp_txt = f"{round(temp)}" if temp is not None else "thanda"
+
+    index = _weekday_index(date)
+
+    fog = bool(weather.get("fog")) or "fog" in str(weather.get("summary", "")).lower() or "kohra" in str(
+        weather.get("summary", "")).lower()
+    fog_line = " Aur kohra hai, subah dheere chalna." if fog else ""
+
+    if temp is not None and temp < 12:
+        cold_line = " Garam kapde pehen lena aur sar dhak lena."
+        angithi_line = " Kamre mein angithi jalayi ho toh darwaza thoda khula rakhna."
+    elif temp is not None and temp < 18:
+        cold_line = " Halka sweater pehen lena."
+        angithi_line = ""
+    else:
+        cold_line = ""
+        angithi_line = ""
+
+    meds = parent.get("meds") or []
+    medicine_question = "Subah ki dawai li?" if meds else "Dawai waqt par li?"
+
+    return (
+        f"{_pick(_OPENERS, index).format(name=name)} "
+        f"Aaj {city} mein {temp_txt} degree hai.{fog_line}{cold_line} "
+        f"{medicine_question} Chakkar ya saans mein koi dikkat? "
+        f"Bas ek chhota sa voice note bhej dena.{angithi_line} "
+        f"{_pick(_CLOSINGS, index)}"
+    )
+
+
+def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return (
+        f"Namaste {name}. Main aapka dost bot hoon. Roz subah haal poochhunga. "
+        "Aap bolkar jawab dena. Theek hai toh 'haan' bol do."
+    )
+
+
+def render_ack(language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    return "Sun liya, dhanyavaad."
+
+
+def render_unclear(language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    return "Thoda saaf bolkar dobara bhejiye."
+
+
+def render_nudge(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return f"{name}, ek chhota voice note bhej dena. Main sun raha hoon."
+
+
+def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    """Fixed red text to the parent. No model, no medicine advice."""
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return (
+        f"{name}, maine aapke {child_word} ko khabar kar di hai. "
+        "Agar takleef zyada ho toh abhi 112 ya 108 par phone kijiye."
+    )
+
+
+def render_followup(code: str, language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    return _FOLLOWUPS.get(code, "")
+
+
+def render_child_no_reply(parent_name: str) -> str:
+    return f"No reply from {parent_name} yet. Maybe call."
+
+
+def render_child_resend(parent_name: str) -> str:
+    return f"{parent_name} still has not replied. Please call when you can."
+
+
+def render_neighbour(parent_name: str) -> str:
+    return f"Could you check in on {parent_name}? The family has not heard from them today."
+
+
+def render_pause_ack() -> str:
+    return "Theek hai, main ruk gaya. Jab shuru karna ho toh /shuru bhej dena."
+
+
+def render_resume_ack() -> str:
+    return "Theek hai, main phir se subah haal poochhunga."
+
+
+def describe_flags(rule_ids: Iterable[str]) -> list[str]:
+    return [_FLAG_LINES[rule_id] for rule_id in rule_ids if rule_id in _FLAG_LINES]
+
+
+def render_summary_fallback(
+    parent: dict[str, Any], level: str, rule_ids: Iterable[str]
+) -> str:
+    """Fixed summary used when the model output trips safety.py.
+
+    Built only from rule ids, so it cannot contain a diagnosis or a dose.
+    """
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    if level == "red":
+        head = f"{name} mentioned something serious today. Please call now."
+    elif level == "amber":
+        head = f"{name} is okay today. A few small changes are worth a look."
+    else:
+        head = f"{name} is okay today. Nothing new was flagged."
+
+    lines = describe_flags(list(rule_ids))[:2]
+    if lines:
+        return " ".join([head, *lines, "Worth a call."])
+    return head

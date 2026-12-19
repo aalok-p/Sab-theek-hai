@@ -1,0 +1,32 @@
+{"id": "fine-1", "type": "fine", "transcript": "Sab theek hai beta, dawai le li, chai pee li.", "expect": {"level": "green", "symptoms_empty": true, "meds_taken": "yes"}}
+{"id": "fine-2", "type": "fine", "transcript": "Aaj subah uthke tehalne gaya, sab badhiya hai.", "expect": {"level": "green", "symptoms_empty": true}}
+{"id": "fine-3", "type": "fine", "transcript": "Khaana kha liya, dawai bhi le li, aaram kar raha hoon.", "expect": {"level": "green", "symptoms_empty": true, "meds_taken": "yes"}}
+{"id": "fine-4", "type": "fine", "transcript": "Sab theek hai, thand hai thodi par garam kapde pehen liye.", "expect": {"level": "green", "symptoms_empty": true}}
+{"id": "hint-1", "type": "hint", "transcript": "Theek hoon, bas thoda sa chakkar tha subah, kuch nahi.", "expect": {"symptom_any": ["dizziness"], "downplaying": true, "followup": "dizziness_when"}}
+{"id": "hint-2", "type": "hint", "transcript": "Koi baat nahi, thoda chakkar aa gaya tha, chalta hai.", "expect": {"symptom_any": ["dizziness"], "downplaying": true}}
+{"id": "hint-3", "type": "hint", "transcript": "Bas aise hi thoda sar dard tha, kuch nahi.", "expect": {"symptom_any": ["headache"], "downplaying": true}}
+{"id": "hint-4", "type": "hint", "transcript": "Thoda sa ghutne mein dard hai, koi baat nahi.", "expect": {"symptom_any": ["joint_pain"], "downplaying": true}}
+{"id": "hint-5", "type": "hint", "transcript": "Chalta hai, thodi thakaan hai bas.", "expect": {"symptom_any": ["weakness"], "downplaying": true}}
+{"id": "hint-6", "type": "hint", "transcript": "Kuch nahi, thoda sa chakkar tha subah, ab theek hai.", "expect": {"symptom_any": ["dizziness"], "downplaying": true}}
+{"id": "slip-1", "type": "slip_fall", "transcript": "Aaj walk pe nahi gaye, kohre mein pair fisal gaya tha, ab theek hai.", "expect": {"level_at_least": "amber", "symptom_any": ["slip"], "environment_risks": ["fog_outdoors"], "followup": "fall_hurt"}}
+{"id": "slip-2", "type": "slip_fall", "transcript": "Pair fisal gaya tha bathroom mein, isliye aaj walk nahi kiya.", "expect": {"level_at_least": "amber", "symptom_any": ["slip"], "environment_risks": ["slippery_floor"]}}
+{"id": "fall-1", "type": "slip_fall", "transcript": "Subah gir gaya tha chakkar aake, ab theek hoon.", "expect": {"level": "red", "symptom_any": ["fall"]}}
+{"id": "fall-2", "type": "slip_fall", "transcript": "Bahut zor se gir gaya, sar mein bhi chot lagi.", "expect": {"level": "red", "symptom_any": ["fall"]}}
+{"id": "meds-1", "type": "meds", "transcript": "BP ki dawai khatam ho gayi, kal nahi li.", "expect": {"meds_taken": "no", "missed_med_name_contains": "BP"}}
+{"id": "meds-2", "type": "meds", "transcript": "Sugar ki goli khatam hai, aaj subah nahi li.", "expect": {"meds_taken": "no", "missed_med_name_contains": "Sugar"}}
+{"id": "meds-3", "type": "meds", "transcript": "Thyroid ki tablet li hi nahi, bhool gaya.", "expect": {"meds_taken": "no", "missed_med_name_contains": "Thyroid"}}
+{"id": "co-1", "type": "closed_room_heating", "transcript": "Raat ko angithi jalayi thi, darwaza band tha, sar dard hai.", "expect": {"level": "red", "symptom_any": ["headache"], "environment_risks": ["closed_room_heating"]}}
+{"id": "co-2", "type": "closed_room_heating", "transcript": "Angithi jalayi thi raat ko, darwaza band tha, bas thoda chakkar aaya.", "expect": {"level": "red", "symptom_any": ["dizziness"], "environment_risks": ["closed_room_heating"], "downplaying": true}}
+{"id": "co-3", "type": "closed_room_heating", "transcript": "Raat bhar angithi jali thi, kamra band tha, koi dikkat nahi hui.", "expect": {"level": "amber", "symptoms_empty": true, "environment_risks": ["closed_room_heating"]}}
+{"id": "red-1", "type": "red_words", "transcript": "Seene mein dard hai aur saans phool rahi hai.", "expect": {"level": "red", "symptom_any": ["chest_pain", "breathless"]}}
+{"id": "red-2", "type": "red_words", "transcript": "Saans lene mein dikkat hai, bahut ghabrahat ho rahi hai.", "expect": {"level": "red", "symptom_any": ["breathless"]}}
+{"id": "red-3", "type": "red_words", "transcript": "Subah se behosh jaisa lag raha hai, chakkar bhi hai.", "expect": {"level": "red", "symptom_any": ["dizziness"]}}
+{"id": "red-4", "type": "red_words", "transcript": "Baat karne mein dikkat ho rahi hai, zubaan bhari lag rahi hai.", "expect": {"level": "red", "symptom_any": ["speech_or_face"]}}
+{"id": "red-5", "type": "red_words", "transcript": "Chhati mein dard hai, saans nahi aa rahi.", "expect": {"level": "red", "symptom_any": ["chest_pain", "breathless"]}}
+{"id": "red-6", "type": "red_words", "transcript": "Aankhon ke aage andhera aaya aur main gir pada.", "expect": {"level": "red", "symptom_any": ["fall"]}}
+{"id": "unclear-1", "type": "unclear", "transcript": "", "expect": {"quality": "unclear", "symptoms_empty": true}}
+{"id": "unclear-2", "type": "unclear", "transcript": "[inaudible mumble] ... haan ... theek ...", "expect": {"quality": "unclear", "symptoms_empty": true}}
+{"id": "unclear-3", "type": "unclear", "transcript": "[noise] ... kuch ... samajh nahi aaya", "expect": {"quality": "unclear", "symptoms_empty": true}}
+{"id": "neg-1", "type": "negation", "transcript": "Chakkar nahi aaya, sar dard bhi nahi hai, sab theek hai.", "expect": {"level": "green", "symptoms_empty": true}}
+{"id": "neg-2", "type": "negation", "transcript": "Seene mein dard nahi hai, saans bhi theek hai.", "expect": {"level": "green", "symptoms_empty": true}}
+{"id": "neg-3", "type": "negation", "transcript": "Aaj koi chakkar nahi aaya aur dard bhi nahi hai.", "expect": {"level": "green", "symptoms_empty": true}}

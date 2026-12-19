@@ -1,0 +1,5 @@
+# Pins for the Lambda layer (arm64, Python 3.12).
+# Send these exact versions to Person A for template.yaml.
+strands-agents==1.70.0
+pydantic==2.14.4
+boto3==1.45.5

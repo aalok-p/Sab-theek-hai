@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" font-family="'Avenir Next','Segoe UI',Helvetica,Arial,sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5a665c"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/>
+    </marker>
+    <style>
+      .lane-title { font-size: 13px; font-weight: 800; letter-spacing: 1.6px; fill: #6b7268; text-transform: uppercase; }
+      .box { fill: #fffdf8; stroke: #d9d1bf; stroke-width: 1.5; rx: 12; }
+      .box-agent { fill: #fff4dc; stroke: #d99a1e; stroke-width: 2.5; rx: 12; }
+      .box-red { fill: #fbe9e6; stroke: #b3261e; stroke-width: 2; rx: 12; }
+      .box-rule { fill: #e9f3ec; stroke: #2f7d4f; stroke-width: 2; rx: 12; }
+      .box-data { fill: #eef2f6; stroke: #7b93a8; stroke-width: 1.5; rx: 12; }
+      .title { font-size: 14.5px; font-weight: 700; fill: #1f2a24; }
+      .sub { font-size: 11.5px; fill: #5d665d; }
+      .sub-warn { font-size: 11px; font-weight: 700; fill: #b3261e; }
+      .flow { fill: none; stroke: #5a665c; stroke-width: 1.8; marker-end: url(#arrow); }
+      .flow-red { fill: none; stroke: #b3261e; stroke-width: 2.2; marker-end: url(#arrowRed); }
+      .lane-bg { fill: #ffffff; fill-opacity: 0.45; stroke: #e6dfcf; stroke-width: 1; rx: 18; }
+      .band { font-size: 15px; font-weight: 800; fill: #1f2a24; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="760" fill="#f6f1e7"/>
+  <text x="32" y="38" font-size="24" font-weight="800" fill="#1f2a24">Sab Theek Hai — system architecture</text>
+  <text x="32" y="60" font-size="13" fill="#6b7268">Parents say sab theek hai. We hear what they do not say. The agent fills a fixed schema; plain code decides who gets told.</text>
+
+  <!-- Lane 1: check-in -->
+  <rect class="lane-bg" x="20" y="80" width="1240" height="140"/>
+  <text class="lane-title" x="36" y="104">1 · MORNING CHECK-IN  (left → right)</text>
+  <rect class="box" x="36" y="120" width="190" height="78"/>
+  <text class="title" x="52" y="148">EventBridge Scheduler</text>
+  <text class="sub" x="52" y="168">07:30 local, one schedule</text>
+  <text class="sub" x="52" y="184">per parent · {"parent_id"}</text>
+
+  <rect class="box" x="268" y="120" width="240" height="78"/>
+  <text class="title" x="284" y="148">send_checkin (Lambda)</text>
+  <text class="sub" x="284" y="168">Open-Meteo weather + i18n template</text>
+  <text class="sub" x="284" y="184">Polly Hindi voice → S3 → Telegram voice</text>
+
+  <rect class="box" x="550" y="120" width="200" height="78"/>
+  <text class="title" x="566" y="148">Telegram · parent</text>
+  <text class="sub" x="566" y="168">Warm weather-aware voice note</text>
+  <text class="sub" x="566" y="184">+ same text as caption</text>
+
+  <rect class="box-data box" x="1000" y="120" width="244" height="78"/>
+  <text class="title" x="1016" y="148">DynamoDB · checkins</text>
+  <text class="sub" x="1016" y="168">status: sent → replied</text>
+  <text class="sub" x="1016" y="184">extraction · evidence · level · flags</text>
+
+  <path class="flow" d="M226,159 L262,159"/>
+  <path class="flow" d="M508,159 L544,159"/>
+  <path class="flow" d="M750,159 L994,159"/>
+
+  <!-- Lane 2: reply -->
+  <rect class="lane-bg" x="20" y="232" width="1240" height="140"/>
+  <text class="lane-title" x="36" y="256">2 · REPLY  (right → left)</text>
+  <rect class="box" x="36" y="272" width="200" height="78"/>
+  <text class="title" x="52" y="300">process_reply (Lambda)</text>
+  <text class="sub" x="52" y="320">SQS trigger · Transcribe hi-IN</text>
+  <text class="sub" x="52" y="336">poll 3s · delete audio after</text>
+
+  <rect class="box" x="286" y="272" width="170" height="78"/>
+  <text class="title" x="302" y="300">SQS reply-queue</text>
+  <text class="sub" x="302" y="320">+ DLQ · one retry</text>
+  <text class="sub" x="302" y="336">webhook answers in &lt; 1s</text>
+
+  <rect class="box" x="506" y="272" width="200" height="78"/>
+  <text class="title" x="522" y="300">API Gateway + webhook</text>
+  <text class="sub" x="522" y="320">secret header · dedupe update_id</text>
+  <text class="sub" x="522" y="336">/start /band /shuru /checkin</text>
+
+  <rect class="box" x="760" y="272" width="200" height="78"/>
+  <text class="title" x="776" y="300">Telegram · parent</text>
+  <text class="sub" x="776" y="320">Voice note reply, or text</text>
+  <text class="sub" x="776" y="336">"Sun liya, dhanyavaad." ack</text>
+
+  <path class="flow" d="M754,311 L726,311"/>
+  <path class="flow" d="M500,311 L462,311"/>
+  <path class="flow" d="M280,311 L242,311"/>
+  <path class="flow" d="M136,350 L136,420"/>
+
+  <!-- Lane 3: understanding -->
+  <rect class="lane-bg" x="20" y="384" width="1240" height="150"/>
+  <text class="lane-title" x="36" y="408">3 · UNDERSTANDING  (left → right; the model extracts, code decides)</text>
+
+  <rect class="box" x="36" y="424" width="176" height="88"/>
+  <text class="title" x="52" y="452">Transcribe + S3</text>
+  <text class="sub" x="52" y="472">transcript in memory only</text>
+  <text class="sub" x="52" y="488">audio deleted after job</text>
+
+  <rect class="box-agent" x="246" y="424" width="232" height="88"/>
+  <text class="title" x="262" y="452">Strands agent on Bedrock</text>
+  <text class="sub" x="262" y="472">analyze() → Extraction (Pydantic)</text>
+  <text class="sub" x="262" y="488">symptoms · hints · meds · mood · risks</text>
+
+  <rect class="box-rule" x="512" y="424" width="212" height="88"/>
+  <text class="title" x="528" y="452">rules.py (plain code)</text>
+  <text class="sub" x="528" y="472">green / amber / red + rule ids</text>
+  <text class="sub" x="528" y="488">keyword backstop · highest wins</text>
+
+  <rect class="box" x="758" y="424" width="206" height="88"/>
+  <text class="title" x="774" y="452">safety.py (output filter)</text>
+  <text class="sub" x="774" y="472">no diagnosis · no dosing</text>
+  <text class="sub" x="774" y="488">fixed fallback from rule ids</text>
+
+  <rect class="box-data box" x="1000" y="424" width="244" height="88"/>
+  <text class="title" x="1016" y="452">DynamoDB · alerts</text>
+  <text class="sub" x="1016" y="472">red rows · channels_sent</text>
+  <text class="sub" x="1016" y="488">acked_by · acked_at</text>
+
+  <path class="flow" d="M212,468 L240,468"/>
+  <path class="flow" d="M478,468 L506,468"/>
+  <path class="flow" d="M724,468 L752,468"/>
+
+  <!-- Lane 4: family -->
+  <rect class="lane-bg" x="20" y="546" width="1240" height="150"/>
+  <text class="lane-title" x="470" y="570">4 · FAMILY  (the red path skips every queue)</text>
+
+  <rect class="box-red" x="36" y="586" width="212" height="88"/>
+  <text class="title" x="52" y="614">notify() · RED first</text>
+  <text class="sub" x="52" y="634">Telegram child + SNS email</text>
+  <text class="sub" x="52" y="650">[Got it] [Open dashboard] · re-send once</text>
+
+  <rect class="box" x="292" y="586" width="220" height="88"/>
+  <text class="title" x="308" y="614">Telegram · child / neighbour</text>
+  <text class="sub" x="308" y="634">Red alert in seconds</text>
+  <text class="sub" x="308" y="650">8 PM summary · no-reply ladder</text>
+
+  <rect class="box" x="556" y="586" width="220" height="88"/>
+  <text class="title" x="572" y="614">daily_summary (Lambda)</text>
+  <text class="sub" x="572" y="634">8:00 PM IST · structured input only</text>
+  <text class="sub" x="572" y="650">max 60 words → safety.py → send</text>
+
+  <rect class="box" x="820" y="586" width="190" height="88"/>
+  <text class="title" x="836" y="614">dashboard_api</text>
+  <text class="sub" x="836" y="634">GET /dashboard?family&amp;k=token</text>
+  <text class="sub" x="836" y="650">403 on mismatch · CORS</text>
+
+  <rect class="box" x="1044" y="586" width="200" height="88"/>
+  <text class="title" x="1060" y="614">Amplify · React dashboard</text>
+  <text class="sub" x="1060" y="634">7-day timeline · flags strip</text>
+  <text class="sub" x="1060" y="650">alerts · mobile first</text>
+
+  <path class="flow-red" d="M618,512 L618,538 L142,538 L142,580"/>
+  <path class="flow" d="M248,630 L286,630"/>
+  <path class="flow" d="M776,630 L814,630"/>
+  <path class="flow" d="M1010,630 L1038,630"/>
+
+  <text x="30" y="722" font-size="12" fill="#6b7268">AWS: EventBridge Scheduler · Lambda (Python 3.12, arm64) · Polly · API Gateway HTTP API · SQS + DLQ · S3 · Transcribe · Bedrock + Strands Agents · DynamoDB · SNS · Amplify · SSM Parameter Store</text>
+  <text x="30" y="742" font-size="12" font-weight="700" fill="#1f2a24">Never diagnoses or gives medical advice. It notices, and tells the people who care. · Third party: Telegram Bot API, Open-Meteo</text>
+</svg>
