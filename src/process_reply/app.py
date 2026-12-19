@@ -242,7 +242,6 @@ def handle_transcript(
 
 
 def transcribe_voice_payload(payload: dict) -> str:
-    """Download Telegram voice -> S3 -> Transcribe; returns the transcript."""
     file_id = payload.get("file_id") or payload.get("voice_file_id")
     if not file_id:
         return ""
