@@ -215,10 +215,10 @@ def handle_transcript(
     )
     db.put_checkin(checkin.to_dict())
 
-    if extraction.needs_followup_question != "none" and not existing.get(
+    if extraction.needs_followup_question and extraction.needs_followup_question != "none" and not existing.get(
         "followup_asked"
     ):
-        question = i18n.render_followup(extraction.needs_followup_question)
+        question = extraction.needs_followup_question
         if question:
             db.update_checkin(parent_id, date, {"followup_asked": True})
             _send_text(target_chat, question)

@@ -32,7 +32,7 @@ SymptomKind = Literal[
 
 SeverityHint = Literal["none_stated", "mild", "moderate", "severe"]
 Level = Literal["green", "amber", "red"]
-FollowUp = Literal["none", "dizziness_when", "fall_hurt", "meds_why"]
+FollowUp = str
 EnvironmentRisk = Literal[
     "closed_room_heating", "fog_outdoors", "slippery_floor", "none"
 ]
@@ -209,3 +209,14 @@ class Alert(BaseModel):
     channels_sent: list[str] = Field(default_factory=list)
     acked_by: str | None = None
     acked_at: str | None = None
+
+class ParentMemory(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    open_questions: list[str] = Field(default_factory=list)
+    recurring_symptoms: list[str] = Field(default_factory=list)
+    medicine_adherence: str = "not_mentioned"  # "improving", "stable", "declining", "not_mentioned"
+    preferred_language: str = "hi-IN"
+    preferred_tone: str = "respectful"
+    recent_topics: list[str] = Field(default_factory=list)
+    voice_note_preference: str = "default"  # "default", "avoid_mornings", "specific_time"
