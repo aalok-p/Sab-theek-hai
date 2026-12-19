@@ -21,5 +21,8 @@ web/.env.local
 .env.*
 !.env.example
 
+# Tests (local only)
+tests/
+
 # OS
 .DS_Store
