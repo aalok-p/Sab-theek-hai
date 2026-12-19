@@ -170,8 +170,9 @@ IST and `SweeperSchedule` (every 30 min, or every minute with `DemoSpeed=60`).
 offline without touching AWS. The dashboard labels seeded days; today's row
 remains live.
 
-Voice note for live deployment: Polly returns MP3, and `src/common/voice.py`
-prefers ffmpeg OGG/Opus for a Telegram voice bubble. ffmpeg is not in
+Voice note for live deployment: Sarvam returns MP3 by default, and `src/common/voice.py`
+prefers ffmpeg OGG/Opus for a Telegram voice bubble. Set the Sarvam API key in
+SSM at `/sth/sarvam_api_key` (or pass `SARVAM_API_KEY` locally). ffmpeg is not in
 `layers/agent`; add an arm64 ffmpeg layer at `/opt/bin/ffmpeg` (set
 `FFmpegBin`) or expect the MP3/audio attachment fallback. See README
 "Setup and deploy → 2".

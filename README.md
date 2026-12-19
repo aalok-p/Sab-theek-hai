@@ -11,7 +11,7 @@ family gets a short summary, never a transcript. Red reaches their phone in
 seconds; silence triggers a nudge, then the child, then a neighbour.
 
 **This branch (`person-a`) contains the full stack: Person A's phone-facing
-loop (Telegram webhook, Polly voice check-ins, Transcribe, SQS/S3 sweeper,
+loop (Telegram webhook, Sarvam voice check-ins, Transcribe, SQS/S3 sweeper,
 EventBridge schedules and the SAM stack) plus Person B's agent, rules, safety
 filter, alerts, summaries, seed data, dashboard API and Amplify-ready
 dashboard UI.**
@@ -73,7 +73,7 @@ straight to `notify()`.
 |---|---|
 | EventBridge Scheduler | One morning schedule per parent, 8 PM summary, no-reply sweeper |
 | Lambda (Python 3.12, arm64) | `send_checkin`, `webhook`, `process_reply`, `sweeper`, `daily_summary`, `dashboard_api` |
-| Polly | Hindi voice check-in |
+| Sarvam AI (`bulbul:v3`) | Hindi voice check-in |
 | API Gateway (HTTP API) | Telegram webhook and the dashboard endpoint |
 | SQS (+ DLQ) | Lets the webhook answer Telegram instantly while transcription runs |
 | S3 | Temporary audio, deleted after transcription, 1-day lifecycle backstop |
@@ -82,7 +82,7 @@ straight to `notify()`.
 | DynamoDB | `parents`, `family_contacts`, `checkins`, `alerts`, `updates_seen` |
 | SNS (`sth-alerts`) | Email backup for red alerts and the daily summary |
 | Amplify Hosting | The child's 7-day dashboard |
-| SSM Parameter Store | Bot token, webhook secret, model ID |
+| SSM Parameter Store | Bot token, webhook secret, Sarvam API key, model ID |
 | CloudWatch | Logs; alarms on DLQ depth and Lambda errors |
 
 ## Repository map
@@ -103,9 +103,9 @@ Sab-theek-hai/
       telegram.py, weather.py
       timeutil.py           # IST dates and ISO/UTC parsing
       onboarding.py         # invite code -> parent, chat linking, consent, "haan"
-      voice.py              # Polly synthesis, ffmpeg OGG/Opus, voice fallbacks
+      voice.py              # Sarvam TTS synthesis, ffmpeg OGG/Opus, voice fallbacks
       transcribe.py         # S3 upload -> Transcribe poll -> delete audio/job
-    send_checkin/app.py     # Scheduler / /checkin -> weather -> Polly -> sent row
+    send_checkin/app.py     # Scheduler / /checkin -> weather -> Sarvam -> sent row
     webhook/app.py          # secret, dedupe, commands, onboarding, SQS, Got it
     process_reply/app.py    # voice/transcript -> analyze -> rules -> notify -> row
     sweeper/app.py          # no-reply ladder, second-day red, resend_unacked
@@ -129,7 +129,7 @@ Sab-theek-hai/
     test_webhook.py         # Person A: 24 tests (401, dedupe, commands, acks)
     test_onboarding.py      # Person A: 7 tests (consent, linking, IST dates)
     test_process_reply_flow.py  # Person A: 9 tests (voice path, order, unclear)
-    test_voice.py           # Person A: 10 tests (Polly, ffmpeg, fallbacks)
+    test_voice.py           # Person A: Sarvam TTS, ffmpeg, fallbacks
     test_transcribe.py      # Person A: 8 tests (job name, cleanup, conflicts)
     test_send_checkin.py    # Person A: 14 tests (skip rules, sent row, weather)
     test_sweeper.py         # Person A: 22 tests (ladder, Got it, demo speed)
@@ -195,7 +195,8 @@ pass in `tests/test_safety.py`.
 **Morning check-in.** EventBridge Scheduler fires `send_checkin` at 07:30
 Asia/Kolkata for each parent (the built-in schedule covers every day,
 including Sunday). It skips paused or unconsented parents, fetches Open-Meteo
-weather, builds the Hindi script, speaks it with Polly (`Aditi`), converts to
+weather, builds the Hindi script, speaks it with Sarvam (`bulbul:v3`, speaker
+`ritu`), converts to
 OGG/Opus with ffmpeg so Telegram shows a voice bubble, and writes the
 `checkins` row with `status="sent"`, weather and `sent_at`.
 
@@ -274,7 +275,7 @@ Table names are read from `TABLE_PARENTS`, `TABLE_CHECKINS`, `TABLE_ALERTS`,
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install boto3 pydantic strands-agents pytest
 
-pytest                                  # 218 passed in ~0.3s, no AWS needed
+pytest                                  # 226 passed in ~0.3s, no AWS needed
 python scripts/run_evals.py             # 32/32, offline heuristic, no AWS
 # python scripts/run_evals.py --bedrock # real Strands / Bedrock agent
 python scripts/seed_demo_week.py --dry-run
@@ -295,14 +296,14 @@ boto3==1.45.5
 
 ### Current results
 
-`pytest` — **218 passed**:
+`pytest` — **226 passed**:
 
 - Person B: models 8, rules 22, safety 28, templates 14, agent contract 11,
   notify/ack/resend 9, dashboard API 5 = **97**.
 - Person A: webhook 24, onboarding/consent/time 7, process_reply flow 9,
-  voice/Polly 10, Transcribe cleanup 8, send_checkin 14, sweeper 22, template /
+  voice/Sarvam 18, Transcribe cleanup 8, send_checkin 14, sweeper 22, template /
   samconfig / schedule seeding 20, and 7 offline end-to-end scenarios (5–11)
-  = **121**.
+  = **129**.
 - All 97 Person B tests are unchanged and still pass.
 
 The seven offline end-to-end scenarios in `tests/test_e2e_person_a.py` wire
@@ -319,7 +320,7 @@ fake Telegram:
 | 10 | text reply is processed and stops the ladder | `test_e2e_10_text_reply_is_processed_and_stops_the_ladder` |
 | 11 | `/band` pauses check-ins and ladder; `/shuru` resumes | `test_e2e_11_band_pauses_checkins_and_ladder_then_shuru_resumes` |
 
-What these offline tests **cannot** verify: real Telegram delivery, Polly
+What these offline tests **cannot** verify: real Telegram delivery, Sarvam
 voice quality, Transcribe accuracy on a real parent's Hinglish, Bedrock model
 quality, EventBridge Scheduler firing, and IAM permissions. Those need a live
 AWS + BotFather token; see "Setup and deploy".
@@ -350,12 +351,14 @@ heuristic is a fallback, not a claim about the model.
 |---|---|
 | `/sth/telegram_token` | SecureString, BotFather token |
 | `/sth/telegram_secret` | SecureString, random webhook secret |
+| `/sth/sarvam_api_key` | SecureString, Sarvam API subscription key |
 | `/sth/bedrock_model_id` | inference profile id from the Bedrock console |
 | `/sth/telegram_token_dev` | optional dev bot token |
 
 ```bash
 aws ssm put-parameter --name /sth/telegram_token  --type SecureString --value '<bot-token>'
 aws ssm put-parameter --name /sth/telegram_secret --type SecureString --value "$(openssl rand -hex 24)"
+aws ssm put-parameter --name /sth/sarvam_api_key  --type SecureString --value '<sarvam-api-subscription-key>'
 aws ssm put-parameter --name /sth/bedrock_model_id --type String --value '<inference-profile-id>'
 ```
 
@@ -388,8 +391,9 @@ and ladder intervals are divided by 60. For real 30-minute sweeps and 2:30 /
 sam deploy --parameter-overrides DemoSpeed=1 AmplifyOrigin=<https://main.xxxx.amplifyapp.com>
 ```
 
-**FFmpeg and voice bubbles (important).** Polly returns MP3. `src/common/voice.py`
-converts it to OGG/Opus with ffmpeg (`-c:a libopus`) so Telegram renders a real
+**FFmpeg and voice bubbles (important).** Sarvam returns MP3 for the request in
+`src/common/voice.py`. It converts it to OGG/Opus with ffmpeg (`-c:a libopus`)
+so Telegram renders a real
 voice bubble. ffmpeg is **not** bundled in `layers/agent` or in the standard
 Lambda runtime. On a dev machine `/opt/homebrew/bin/ffmpeg` is present; in
 Lambda, add a layer containing an arm64 ffmpeg binary at `/opt/bin/ffmpeg` to
@@ -454,8 +458,9 @@ Common: `TG_TOKEN_PARAM` (`/sth/telegram_token`), `TG_SECRET_PARAM`
 `DASHBOARD_URL`, `DASHBOARD_TOKEN`, `DEMO_SPEED` (`1` or `60`), `ALERT_TOPIC_ARN`.
 
 Per function: `TABLE_PARENTS`, `TABLE_CONTACTS`, `TABLE_CHECKINS`,
-`TABLE_ALERTS`, `TABLE_UPDATES`; `AUDIO_BUCKET` + `FFMPEG_BIN` + `POLLY_VOICE_ID`
-(send_checkin / process_reply); `REPLY_QUEUE_URL` + `SEND_CHECKIN_FUNCTION`
+`TABLE_ALERTS`, `TABLE_UPDATES`; `AUDIO_BUCKET` + `FFMPEG_BIN` +
+`SARVAM_API_KEY_PARAM` + `SARVAM_MODEL` + `SARVAM_SPEAKER` (send_checkin and
+webhook); `REPLY_QUEUE_URL` + `SEND_CHECKIN_FUNCTION`
 (webhook); `TRANSCRIBE_LANGUAGE=hi-IN`, `TRANSCRIBE_TIMEOUT=120`,
 `TRANSCRIBE_POLL_SECONDS=2` (process_reply); `CORS_ORIGIN` (dashboard).
 
@@ -490,7 +495,7 @@ shows a notice whenever `seeded_days > 0`.
 - The SAM template and Lambdas are verified offline (unit tests, structural
   template checks, in-memory end-to-end flows). They have **not** been deployed
   against live AWS/Telegram from this environment; IAM permissions, Scheduler
-  firing, Polly/Transcribe output and real Telegram voice bubbles still need
+  firing, Sarvam/Transcribe output and real Telegram voice bubbles still need
   the live rehearsal.
 - Voice bubbles in Lambda need an ffmpeg layer/binary (see "Setup and deploy");
   without it the parent gets an audio attachment or text fallback.
@@ -507,4 +512,4 @@ shows a notice whenever `seeded_days > 0`.
 
 Built by Divyanshi ([@itsdivyaXhi](https://github.com/itsdivyaXhi)) and team.
 Licensed under the [MIT License](LICENSE). Third-party services: Telegram Bot
-API and Open-Meteo.
+API, Sarvam AI, and Open-Meteo.

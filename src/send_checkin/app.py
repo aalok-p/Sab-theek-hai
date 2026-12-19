@@ -4,7 +4,7 @@ EventBridge Scheduler invokes it with ``{"parent_id": "papa"}`` (or a manual
 ``/checkin`` from the webhook). Order:
 
     load parent -> skip if paused / no consent -> weather -> i18n template
-    -> Polly Hindi voice (OGG/Opus via ffmpeg) -> Telegram sendVoice
+    -> Sarvam Hindi voice (OGG/Opus via ffmpeg) -> Telegram sendVoice
     -> checkins row with status "sent"
 """
 

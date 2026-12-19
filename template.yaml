@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Sab Theek Hai — Telegram voice check-in bot for elderly parents.
-  Person A owns the phone-facing loop (Telegram, Polly, Transcribe, SQS, S3,
+  Person A owns the phone-facing loop (Telegram, Sarvam, Transcribe, SQS, S3,
   Scheduler) and the SAM stack; it calls Person B's agent, rules, notify,
   summary and dashboard modules.
 
@@ -37,6 +37,19 @@ Parameters:
     Type: String
     Default: /sth/telegram_secret
     Description: SSM SecureString parameter holding the Telegram webhook secret.
+  SarvamApiKeyParam:
+    Type: String
+    Default: /sth/sarvam_api_key
+    Description: SSM SecureString parameter holding the Sarvam API subscription key.
+  SarvamModel:
+    Type: String
+    Default: bulbul:v3
+    AllowedValues: ["bulbul:v3", "bulbul:v4-flash"]
+    Description: Sarvam Bulbul model used for check-in and welcome speech.
+  SarvamSpeaker:
+    Type: String
+    Default: ritu
+    Description: Sarvam speaker name (must be valid for SarvamModel).
   BedrockModelIdParam:
     Type: String
     Default: /sth/bedrock_model_id
@@ -218,7 +231,7 @@ Resources:
       Description: Sab Theek Hai webhook + dashboard API
 
   # -------------------------------------------------------------------------
-  # send_checkin: Scheduler / /checkin -> weather -> Polly -> sendVoice -> row
+  # send_checkin: Scheduler / /checkin -> weather -> Sarvam -> sendVoice -> row
   # -------------------------------------------------------------------------
   SendCheckinFunction:
     Type: AWS::Serverless::Function
@@ -226,15 +239,17 @@ Resources:
       FunctionName: !Sub "sth-send-checkin-${AWS::StackName}"
       CodeUri: .
       Handler: src.send_checkin.app.lambda_handler
-      Timeout: 30
+      Timeout: 45
       Environment:
         Variables:
           TABLE_PARENTS: !Ref ParentsTable
           TABLE_CHECKINS: !Ref CheckinsTable
           TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_MODEL: !Ref SarvamModel
+          SARVAM_SPEAKER: !Ref SarvamSpeaker
           AUDIO_BUCKET: !Ref AudioBucket
           FFMPEG_BIN: !Ref FFmpegBin
-          POLLY_VOICE_ID: Aditi
           DEMO_FAMILY_ID: fam1
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
@@ -242,12 +257,10 @@ Resources:
         - S3CrudPolicy: {BucketName: !Ref AudioBucket}
         - Statement:
             - Effect: Allow
-              Action: [polly:SynthesizeSpeech]
-              Resource: "*"
-            - Effect: Allow
               Action: [ssm:GetParameter]
               Resource:
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
 
   # -------------------------------------------------------------------------
   # webhook: secret check, dedupe, commands, onboarding, SQS send, ack
@@ -258,7 +271,7 @@ Resources:
       FunctionName: !Sub "sth-webhook-${AWS::StackName}"
       CodeUri: .
       Handler: src.webhook.app.lambda_handler
-      Timeout: 10
+      Timeout: 30
       Environment:
         Variables:
           TABLE_PARENTS: !Ref ParentsTable
@@ -267,6 +280,9 @@ Resources:
           TABLE_UPDATES: !Ref UpdatesTable
           TG_TOKEN_PARAM: !Ref TelegramTokenParam
           TG_SECRET_PARAM: !Ref TelegramSecretParam
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_MODEL: !Ref SarvamModel
+          SARVAM_SPEAKER: !Ref SarvamSpeaker
           REPLY_QUEUE_URL: !Ref ReplyQueue
           SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
           DEMO_FAMILY_ID: fam1
@@ -289,6 +305,7 @@ Resources:
               Resource:
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramSecretParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
       Events:
         TelegramWebhook:
           Type: HttpApi
