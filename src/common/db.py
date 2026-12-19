@@ -102,6 +102,24 @@ def put_parent(parent: dict) -> None:
     parents_table().put_item(Item=to_dynamo(parent))
 
 
+def update_parent(parent_id: str, updates: dict) -> None:
+    names = {}
+    values = {}
+    parts = []
+    for index, (key, value) in enumerate(updates.items()):
+        names[f"#f{index}"] = key
+        values[f":v{index}"] = to_dynamo(value)
+        parts.append(f"#f{index} = :v{index}")
+    if not parts:
+        return
+    parents_table().update_item(
+        Key={"parent_id": parent_id},
+        UpdateExpression="SET " + ", ".join(parts),
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+    )
+
+
 def parents_for_family(family_id: str) -> list[dict]:
     response = parents_table().scan(
         FilterExpression=Key("family_id").eq(family_id)
@@ -251,3 +269,8 @@ def claim_update(update_id: int) -> bool:
         return True
     except updates_table().meta.client.exceptions.ConditionalCheckFailedException:
         return False
+
+
+def release_update(update_id: int) -> None:
+    """Forget a claimed update after a downstream failure so Telegram can retry."""
+    updates_table().delete_item(Key={"update_id": str(update_id)})

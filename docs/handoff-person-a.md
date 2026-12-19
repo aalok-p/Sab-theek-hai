@@ -1,8 +1,14 @@
 # Person A handoff — wiring Person B's modules
 
-Everything Person B owns is merged in this repo. The three Lambdas still
-stubbed on this branch (`send_checkin`, `webhook`, `sweeper`) need these calls.
-All keys and DynamoDB access stay behind `src/common/db.py`.
+> **Status on branch `person-a`: implemented.** `src/webhook/app.py`,
+> `src/send_checkin/app.py`, `src/sweeper/app.py`, the extended
+> `src/process_reply/app.py`, `src/common/{onboarding,voice,transcribe,timeutil}.py`,
+> `template.yaml`, `samconfig.toml` and the Person A tests are in the repo.
+> This document is kept as the integration reference from Person B to Person A.
+
+Everything Person B owns is merged in this repo. The three parent-side Lambdas
+(`send_checkin`, `webhook`, `sweeper`) and the orchestrating reply path use
+these contracts; all keys and DynamoDB access stay behind `src/common/db.py`.
 
 ## 1. `process_reply` — `analyze()` is ready
 
@@ -149,10 +155,24 @@ Notes:
 
 ```bash
 python scripts/seed_parent.py --parent-id papa --name Papa --city Belagavi \
-  --invite-code <code> --child-chat <child chat id> --dash-token <token>
+  --invite-code <code> --child-chat <child chat id> --dash-token <token> \
+  --create-schedule --schedule-role-arn <SchedulerRoleArn> \
+  --send-checkin-arn <SendCheckinFunctionArn> --schedule-group sth
+aws scheduler get-schedule --name sth-checkin-papa --group-name sth
 python scripts/seed_demo_week.py          # Mon 14 – Fri 18 Dec 2026, seeded: true
 ```
 
+The per-parent schedule uses `cron(30 7 * * ? *)` in `Asia/Kolkata` (every
+day, including Sunday) and target input `{"parent_id": "<id>"}`. The SAM stack
+also ships `CheckinSchedule` for `DefaultParentId`, `SummarySchedule` at 20:00
+IST and `SweeperSchedule` (every 30 min, or every minute with `DemoSpeed=60`).
 `seed_demo_week.py --dry-run --write-mock` writes `web/src/mock/dashboard.json`
 offline without touching AWS. The dashboard labels seeded days; today's row
 remains live.
+
+Voice note for live deployment: Sarvam returns MP3 by default, and `src/common/voice.py`
+prefers ffmpeg OGG/Opus for a Telegram voice bubble. Set the Sarvam API key in
+SSM at `/sth/sarvam_api_key` (or pass `SARVAM_API_KEY` locally). ffmpeg is not in
+`layers/agent`; add an arm64 ffmpeg layer at `/opt/bin/ffmpeg` (set
+`FFmpegBin`) or expect the MP3/audio attachment fallback. See README
+"Setup and deploy → 2".

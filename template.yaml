@@ -1,0 +1,709 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Sab Theek Hai — Telegram voice check-in bot for elderly parents.
+  Person A owns the phone-facing loop (Telegram, Sarvam, Transcribe, SQS, S3,
+  Scheduler) and the SAM stack; it calls Person B's agent, rules, notify,
+  summary and dashboard modules.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    Description: Label only; the HTTP API uses the $default stage.
+  DemoSpeed:
+    Type: String
+    Default: "1"
+    AllowedValues: ["1", "60"]
+    Description: "1 = real intervals; 60 = demo speed (sweeper every minute)."
+  AmplifyOrigin:
+    Type: String
+    Default: "*"
+    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com
+  DashboardUrl:
+    Type: String
+    Default: ""
+    Description: Amplify URL used by the "Open dashboard" button on alerts.
+  DashboardToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Shared demo token for /dashboard?family=fam1&k=<token> (optional).
+  TelegramTokenParam:
+    Type: String
+    Default: /sth/telegram_token
+    Description: SSM SecureString parameter holding the BotFather token.
+  TelegramSecretParam:
+    Type: String
+    Default: /sth/telegram_secret
+    Description: SSM SecureString parameter holding the Telegram webhook secret.
+  SarvamApiKeyParam:
+    Type: String
+    Default: /sth/sarvam_api_key
+    Description: SSM SecureString parameter holding the Sarvam API subscription key.
+  SarvamModel:
+    Type: String
+    Default: bulbul:v3
+    AllowedValues: ["bulbul:v3", "bulbul:v4-flash"]
+    Description: Sarvam Bulbul model used for check-in and welcome speech.
+  SarvamSpeaker:
+    Type: String
+    Default: ritu
+    Description: Sarvam speaker name (must be valid for SarvamModel).
+  BedrockModelIdParam:
+    Type: String
+    Default: /sth/bedrock_model_id
+    Description: SSM parameter with the Bedrock inference-profile id.
+  DefaultParentId:
+    Type: String
+    Default: papa
+    Description: Parent id targeted by the built-in 07:30 IST schedule.
+  CheckinCron:
+    Type: String
+    Default: "cron(30 7 * * ? *)"
+    Description: EventBridge Scheduler cron for DefaultParentId (Asia/Kolkata, every day incl. Sunday).
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email to subscribe to the sth-alerts SNS topic.
+  FFmpegBin:
+    Type: String
+    Default: ffmpeg
+    Description: ffmpeg binary path; add an FFmpeg Lambda layer or keep the MP3 fallback.
+
+Conditions:
+  DemoFast: !Equals [!Ref DemoSpeed, "60"]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 30
+    Layers: [!Ref AgentLayer]
+
+Resources:
+  # -------------------------------------------------------------------------
+  # Shared layer (Person B's agent pins + boto3/pydantic)
+  # -------------------------------------------------------------------------
+  AgentLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: sth-agent
+      Description: strands-agents 1.70.0, pydantic 2.14.4, boto3 1.45.5
+      ContentUri: layers/agent
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [arm64]
+    Metadata:
+      BuildMethod: python3.12
+    RetentionPolicy: Delete
+
+  # -------------------------------------------------------------------------
+  # DynamoDB: five on-demand tables (keys match src/common/db.py)
+  # -------------------------------------------------------------------------
+  ParentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: parent_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: parent_id, KeyType: HASH}
+
+  ContactsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: family_id, AttributeType: S}
+        - {AttributeName: contact_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: family_id, KeyType: HASH}
+        - {AttributeName: contact_id, KeyType: RANGE}
+
+  CheckinsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: parent_id, AttributeType: S}
+        - {AttributeName: date, AttributeType: S}
+      KeySchema:
+        - {AttributeName: parent_id, KeyType: HASH}
+        - {AttributeName: date, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: family_id, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: family_id, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+
+  UpdatesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: update_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: update_id, KeyType: HASH}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  # -------------------------------------------------------------------------
+  # S3 audio bucket: 1-day lifecycle backstop, nothing public
+  # -------------------------------------------------------------------------
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteAudioAfterOneDay
+            Status: Enabled
+            Prefix: audio/
+            ExpirationInDays: 1
+          - Id: DeleteTranscriptJsonAfterOneDay
+            Status: Enabled
+            Prefix: transcripts/
+            ExpirationInDays: 1
+
+  # -------------------------------------------------------------------------
+  # SQS reply-queue + DLQ (visibility 150s, one retry)
+  # -------------------------------------------------------------------------
+  ReplyDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  ReplyQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 150
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ReplyDLQ.Arn
+        maxReceiveCount: 1
+
+  # -------------------------------------------------------------------------
+  # SNS email backup for red alerts and the daily summary
+  # -------------------------------------------------------------------------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: sth-alerts
+      DisplayName: Sab Theek Hai
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # -------------------------------------------------------------------------
+  # HTTP API ($default stage: URL has no stage suffix)
+  # -------------------------------------------------------------------------
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      Description: Sab Theek Hai webhook + dashboard API
+
+  # -------------------------------------------------------------------------
+  # send_checkin: Scheduler / /checkin -> weather -> Sarvam -> sendVoice -> row
+  # -------------------------------------------------------------------------
+  SendCheckinFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-send-checkin-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.send_checkin.app.lambda_handler
+      Timeout: 45
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_MODEL: !Ref SarvamModel
+          SARVAM_SPEAKER: !Ref SarvamSpeaker
+          AUDIO_BUCKET: !Ref AudioBucket
+          FFMPEG_BIN: !Ref FFmpegBin
+          DEMO_FAMILY_ID: fam1
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
+        - S3CrudPolicy: {BucketName: !Ref AudioBucket}
+        - Statement:
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
+
+  # -------------------------------------------------------------------------
+  # webhook: secret check, dedupe, commands, onboarding, SQS send, ack
+  # -------------------------------------------------------------------------
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-webhook-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.webhook.app.lambda_handler
+      Timeout: 30
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          TABLE_UPDATES: !Ref UpdatesTable
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          TG_SECRET_PARAM: !Ref TelegramSecretParam
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_MODEL: !Ref SarvamModel
+          SARVAM_SPEAKER: !Ref SarvamSpeaker
+          REPLY_QUEUE_URL: !Ref ReplyQueue
+          SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
+          DEMO_FAMILY_ID: fam1
+          DASHBOARD_URL: !Ref DashboardUrl
+          DASHBOARD_TOKEN: !Ref DashboardToken
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref UpdatesTable}
+        - Statement:
+            - Effect: Allow
+              Action: [sqs:SendMessage]
+              Resource: !GetAtt ReplyQueue.Arn
+            - Effect: Allow
+              Action: [lambda:InvokeFunction]
+              Resource: !GetAtt SendCheckinFunction.Arn
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramSecretParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
+      Events:
+        TelegramWebhook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /telegram
+            Method: POST
+
+  # -------------------------------------------------------------------------
+  # process_reply: SQS -> Transcribe -> analyze -> evaluate -> notify -> row
+  # -------------------------------------------------------------------------
+  ProcessReplyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-process-reply-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.process_reply.app.lambda_handler
+      Timeout: 140
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          AUDIO_BUCKET: !Ref AudioBucket
+          MODEL_ID_PARAM: !Ref BedrockModelIdParam
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          DASHBOARD_URL: !Ref DashboardUrl
+          DASHBOARD_TOKEN: !Ref DashboardToken
+          TRANSCRIBE_LANGUAGE: hi-IN
+          TRANSCRIBE_TIMEOUT: "120"
+          TRANSCRIBE_POLL_SECONDS: "2"
+          DEMO_FAMILY_ID: fam1
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - S3CrudPolicy: {BucketName: !Ref AudioBucket}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+                - transcribe:DeleteTranscriptionJob
+              Resource: "*"
+            - Effect: Allow
+              # inference profiles can route to another region; narrow once MODEL_ID is fixed
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: "*"
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BedrockModelIdParam}"
+      Events:
+        ReplyQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ReplyQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes: [ReportBatchItemFailures]
+
+  # -------------------------------------------------------------------------
+  # sweeper: no-reply ladder + red alert on second silent day + resend_unacked
+  # -------------------------------------------------------------------------
+  SweeperFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-sweeper-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.sweeper.app.lambda_handler
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          DASHBOARD_URL: !Ref DashboardUrl
+          DASHBOARD_TOKEN: !Ref DashboardToken
+          DEMO_SPEED: !Ref DemoSpeed
+          DEMO_FAMILY_ID: fam1
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - Statement:
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+
+  # -------------------------------------------------------------------------
+  # daily_summary: 20:00 IST, fallback first, model summary via safety.py
+  # -------------------------------------------------------------------------
+  DailySummaryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-daily-summary-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.daily_summary.app.lambda_handler
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
+          MODEL_ID_PARAM: !Ref BedrockModelIdParam
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          DEMO_FAMILY_ID: fam1
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: "*"
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BedrockModelIdParam}"
+
+  # -------------------------------------------------------------------------
+  # dashboard_api: read-only JSON + CORS + 15s cache (Person B)
+  # -------------------------------------------------------------------------
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-dashboard-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.dashboard_api.app.lambda_handler
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          DEMO_FAMILY_ID: fam1
+          DASHBOARD_TOKEN: !Ref DashboardToken
+          CORS_ORIGIN: !Ref AmplifyOrigin
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref CheckinsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref AlertsTable}
+      Events:
+        DashboardGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /dashboard
+            Method: GET
+        DashboardOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /dashboard
+            Method: OPTIONS
+
+  # -------------------------------------------------------------------------
+  # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper
+  # -------------------------------------------------------------------------
+  SthScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: sth
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: [scheduler.amazonaws.com]}
+            Action: [sts:AssumeRole]
+      Policies:
+        - PolicyName: invoke-sth-functions
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [lambda:InvokeFunction]
+                Resource:
+                  - !GetAtt SendCheckinFunction.Arn
+                  - !GetAtt SweeperFunction.Arn
+                  - !GetAtt DailySummaryFunction.Arn
+
+  CheckinSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      GroupName: !Ref SthScheduleGroup
+      Name: !Sub "sth-checkin-${DefaultParentId}"
+      Description: Morning check-in for one parent (Asia/Kolkata, every day incl. Sunday)
+      ScheduleExpression: !Ref CheckinCron
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: {Mode: "OFF"}
+      Target:
+        Arn: !GetAtt SendCheckinFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: !Sub '{"parent_id":"${DefaultParentId}"}'
+
+  SummarySchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      GroupName: !Ref SthScheduleGroup
+      Name: sth-summary-2000-ist
+      Description: Evening family summary at 20:00 IST
+      ScheduleExpression: "cron(0 20 * * ? *)"
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: {Mode: "OFF"}
+      Target:
+        Arn: !GetAtt DailySummaryFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+
+  SweeperSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      GroupName: !Ref SthScheduleGroup
+      Name: sth-sweeper
+      Description: No-reply ladder and red-alert re-sends
+      ScheduleExpression: !If [DemoFast, "rate(1 minute)", "rate(30 minutes)"]
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: {Mode: "OFF"}
+      Target:
+        Arn: !GetAtt SweeperFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+
+  # -------------------------------------------------------------------------
+  # CloudWatch alarms: DLQ depth and Lambda errors
+  # -------------------------------------------------------------------------
+  ReplyDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-reply-dlq-not-empty"
+      AlarmDescription: A reply landed in the dead-letter queue; check process_reply logs.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt ReplyDLQ.QueueName}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  WebhookErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-webhook-errors"
+      AlarmDescription: Webhook Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref WebhookFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  ProcessReplyErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-process-reply-errors"
+      AlarmDescription: process_reply Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref ProcessReplyFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  SendCheckinErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-send-checkin-errors"
+      AlarmDescription: send_checkin Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref SendCheckinFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  SweeperErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-sweeper-errors"
+      AlarmDescription: sweeper Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref SweeperFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  DailySummaryErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-daily-summary-errors"
+      AlarmDescription: daily_summary Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref DailySummaryFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  DashboardErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-dashboard-errors"
+      AlarmDescription: dashboard_api Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref DashboardFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API base URL (use this for set_webhook.sh and VITE_API_URL)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  WebhookUrl:
+    Description: Telegram webhook URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telegram"
+  DashboardEndpoint:
+    Description: Dashboard JSON endpoint (append ?family=fam1&k=<token>)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/dashboard"
+  SendCheckinFunctionArn:
+    Description: ARN for per-parent Scheduler targets
+    Value: !GetAtt SendCheckinFunction.Arn
+  SchedulerRoleArn:
+    Description: Role for per-parent Scheduler targets (scripts/seed_parent.py --schedule)
+    Value: !GetAtt SchedulerRole.Arn
+  ScheduleGroupName:
+    Value: !Ref SthScheduleGroup
+  ReplyQueueUrl:
+    Value: !Ref ReplyQueue
+  ReplyDLQUrl:
+    Value: !Ref ReplyDLQ
+  AudioBucketName:
+    Value: !Ref AudioBucket
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  AgentLayerArn:
+    Value: !Ref AgentLayer

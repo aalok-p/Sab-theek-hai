@@ -141,6 +141,66 @@ def render_nudge(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> st
     return f"{name}, ek chhota voice note bhej dena. Main sun raha hoon."
 
 
+def render_consent_question(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return (
+        f"{name}, kya aap roz subah ek chhota voice check-in chahte hain? "
+        "Haan bolne par main shuru karunga. Band karne ke liye /band bhejna."
+    )
+
+
+def render_consent_ack(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return f"Dhanyavaad {name}. Ab main roz subah haal poochhunga."
+
+
+def render_start_help() -> str:
+    return (
+        "Namaste! Check-in shuru karne ke liye invite link kholiye, "
+        "ya parivaar se naya link mangiye."
+    )
+
+
+def render_invite_invalid() -> str:
+    return "Yeh invite link kaam nahi kar raha. Parivaar se naya link mangiye."
+
+
+def render_link_ok(parent: dict[str, Any], role: str) -> str:
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    if role == "neighbour":
+        return (
+            f"Dhanyavaad. Aap {name} ke padosi ke roop mein jud gaye hain. "
+            "Zaroorat padne par hi message aayega."
+        )
+    return (
+        f"Dhanyavaad. Aap {name} ke parivaar se jud gaye hain. "
+        "Check-in ka summary aur zaroori alerts yahin aayenge."
+    )
+
+
+def render_checkin_ack() -> str:
+    return "Check-in bhej raha hoon."
+
+
+def render_child_paused(parent: dict[str, Any]) -> str:
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return f"{name} has paused the daily check-ins."
+
+
+def render_child_resumed(parent: dict[str, Any]) -> str:
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return f"{name} has resumed the daily check-ins."
+
+
+def render_second_day_red(parent: dict[str, Any]) -> str:
+    """No reply for two days in a row: the one red alert built from templates."""
+    name = parent.get("display_name") or parent.get("name") or "Papa"
+    return (
+        f"Alert: No reply from {name} for two days. Please call now. "
+        "If you cannot reach him, call 112 or 108."
+    )
+
+
 def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
     """Fixed red text to the parent. No model, no medicine advice."""
     name = parent.get("display_name") or parent.get("name") or "Papa"
