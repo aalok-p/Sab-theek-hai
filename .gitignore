@@ -8,7 +8,6 @@ htmlcov/
 
 # AWS / build artefacts
 .aws-sam/
-samconfig.toml
 *.zip
 
 # Node / dashboard

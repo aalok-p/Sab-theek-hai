@@ -1,28 +1,38 @@
-"""process_reply: from a transcript on.
+"""process_reply: Person A's orchestration around Person B's modules.
 
-Person A's webhook downloads the voice note, runs Transcribe and drops the
-transcript on SQS. This module owns everything after that:
+SQS payloads come in two shapes:
 
-    transcript -> analyze() -> rules.evaluate() -> checkins row -> red alert
+    {"parent_id": "papa", "date": "2026-12-19", "transcript": "..."}   # text
+    {"parent_id": "papa", "date": "2026-12-19", "file_id": "..."}       # voice
 
-The red alert is sent before anything slow, because that is the 60-second shot
-in the video. Raw transcripts are never stored and never logged.
+For a voice payload Person A downloads the OGG from Telegram, uploads it to S3,
+runs Transcribe (unique job name) and deletes the audio + transcript before
+calling Person B's analyze/evaluate/notify.
 
-The handler accepts two shapes so it is easy to test locally:
+Order after a transcript:
+    analyze() -> evaluate() -> if red: notify() FIRST -> write checkins row
+    -> parent's fixed red text -> follow-up question.
 
-    {"parent_id": "papa", "date": "2026-12-19", "transcript": "..."}
-    SQS event with the same JSON in each record body
+Raw transcripts are never stored and never logged.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import os
 from datetime import datetime, timezone
 
 from agent.agent import analyze
-from src.common import db, i18n, notify, rules
+from src.common import (
+    db,
+    i18n,
+    notify,
+    onboarding,
+    rules,
+    telegram,
+    timeutil,
+    transcribe,
+)
 from src.common.models import CheckIn, Evaluation, Extraction
 
 logger = logging.getLogger(__name__)
@@ -52,8 +62,18 @@ def _now() -> str:
 
 
 def today_ist() -> str:
-    # The demo parent lives in Asia/Kolkata; keep the date boundary explicit.
-    return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d")
+    return timeutil.today_ist()
+
+
+def _send_text(chat_id, text: str) -> bool:
+    if chat_id is None or chat_id == "":
+        return False
+    try:
+        telegram.send_message(chat_id, text)
+        return True
+    except Exception:
+        logger.exception("could not send Telegram message")
+        return False
 
 
 def build_alert_text(
@@ -85,14 +105,61 @@ def handle_transcript(
     date: str,
     transcript: str,
     message_id: str | None = None,
+    chat_id: str | int | None = None,
 ) -> dict:
     """Full post-transcript path. Returns a small dict for logs and tests."""
-    parent = db.get_parent(parent_id) or {
+    stored_parent = db.get_parent(parent_id)
+    parent = stored_parent or {
         "parent_id": parent_id,
         "family_id": "fam1",
         "display_name": parent_id.title(),
         "language": "hi-IN",
     }
+    target_chat = chat_id if chat_id not in (None, "") else parent.get("tg_chat_id")
+    text = (transcript or "").strip()
+
+    # No consent, no check-ins. A "haan" (typed or spoken) is the consent.
+    if stored_parent is not None and not stored_parent.get("consent_at"):
+        if onboarding.is_affirmative(text):
+            onboarding.mark_consent(stored_parent)
+            _send_text(target_chat, i18n.render_consent_ack(stored_parent))
+            return {
+                "parent_id": parent_id,
+                "date": date,
+                "status": "consent",
+                "level": "green",
+                "flags": [],
+                "message_id": message_id,
+            }
+        _send_text(target_chat, i18n.render_consent_question(stored_parent))
+        return {
+            "parent_id": parent_id,
+            "date": date,
+            "status": "no_consent",
+            "level": "green",
+            "flags": [],
+            "message_id": message_id,
+        }
+
+    # Unclear / empty audio: ask once for a clearer note and write nothing.
+    if not text:
+        sent = _send_text(target_chat, i18n.render_unclear())
+        logger.info(
+            "unclear reply parent=%s date=%s message_id=%s asked_again=%s",
+            parent_id,
+            date,
+            message_id,
+            sent,
+        )
+        return {
+            "parent_id": parent_id,
+            "date": date,
+            "status": "unclear",
+            "unclear_sent": sent,
+            "level": "green",
+            "flags": [],
+            "message_id": message_id,
+        }
 
     existing = db.get_checkin(parent_id, date) or {}
     previous = db.recent_checkins(parent_id, 8)
@@ -102,13 +169,36 @@ def handle_transcript(
         if row.get("extraction") and row.get("date") != date
     ][:7]
 
-    extraction = analyze(parent, date, transcript, history)
+    # A model failure must not silence the keyword backstop in evaluate().
+    try:
+        extraction = analyze(parent, date, text, history)
+    except Exception:
+        logger.exception(
+            "analyze failed for parent=%s date=%s; continuing with empty extraction",
+            parent_id,
+            date,
+        )
+        extraction = Extraction.empty()
+
     evaluation = rules.evaluate(
         extraction,
         history,
-        transcript=transcript,
+        transcript=text,
         weather=existing.get("weather"),
     )
+
+    # Red goes out before anything slow (including the DB write).
+    if evaluation.level == "red":
+        alert_text = build_alert_text(parent, extraction, evaluation)
+        notify.notify(
+            parent.get("family_id", "fam1"),
+            "red",
+            alert_text,
+            parent=parent,
+            buttons=True,
+        )
+        # The parent gets the fixed red text, never model output.
+        _send_text(target_chat, i18n.render_red_parent(parent))
 
     checkin = CheckIn(
         parent_id=parent_id,
@@ -125,73 +215,82 @@ def handle_transcript(
     )
     db.put_checkin(checkin.to_dict())
 
-    if evaluation.level == "red":
-        # Before anything slow: the family hears about red first.
-        text = build_alert_text(parent, extraction, evaluation)
-        notify.notify(
-            parent.get("family_id", "fam1"),
-            "red",
-            text,
-            parent=parent,
-            buttons=True,
-        )
-        # The parent gets the fixed red text, never model output.
-        parent_chat = parent.get("tg_chat_id")
-        if parent_chat:
-            try:
-                from src.common import telegram
-
-                telegram.send_message(
-                    parent_chat, i18n.render_red_parent(parent)
-                )
-            except Exception:
-                logger.exception("could not send red text to parent")
-
     if extraction.needs_followup_question != "none" and not existing.get(
         "followup_asked"
     ):
         question = i18n.render_followup(extraction.needs_followup_question)
         if question:
             db.update_checkin(parent_id, date, {"followup_asked": True})
-            parent_chat = parent.get("tg_chat_id")
-            if parent_chat:
-                try:
-                    from src.common import telegram
-
-                    telegram.send_message(parent_chat, question)
-                except Exception:
-                    logger.exception("could not send follow-up question")
+            _send_text(target_chat, question)
 
     logger.info(
-        "processed parent=%s date=%s level=%s flags=%s",
+        "processed parent=%s date=%s level=%s flags=%s message_id=%s",
         parent_id,
         date,
         evaluation.level,
         ",".join(evaluation.flag_ids()),
+        message_id,
     )
     return {
         "parent_id": parent_id,
         "date": date,
+        "status": "replied",
         "level": evaluation.level,
         "flags": evaluation.flag_ids(),
         "message_id": message_id,
     }
 
 
-def lambda_handler(event, context):  # pragma: no cover - AWS entry point
-    results = []
-    records = event.get("Records") if isinstance(event, dict) else None
-    payloads = records or [{"body": json.dumps(event)}]
+def transcribe_voice_payload(payload: dict) -> str:
+    """Download Telegram voice -> S3 -> Transcribe; returns the transcript."""
+    file_id = payload.get("file_id") or payload.get("voice_file_id")
+    if not file_id:
+        return ""
+    audio = telegram.download_file(telegram.get_file(file_id))
+    return transcribe.transcribe_and_cleanup(
+        audio,
+        payload["parent_id"],
+        payload.get("date") or today_ist(),
+        payload.get("message_id") or "voice",
+        media_format=payload.get("media_format") or "ogg",
+    )
 
-    for record in payloads:
-        body = record.get("body", "{}")
-        payload = json.loads(body) if isinstance(body, str) else body
-        results.append(
-            handle_transcript(
-                payload["parent_id"],
-                payload.get("date") or today_ist(),
-                payload.get("transcript", ""),
-                payload.get("message_id"),
+
+def process_payload(payload: dict) -> dict:
+    parent_id = payload["parent_id"]
+    date = payload.get("date") or today_ist()
+    message_id = payload.get("message_id")
+    chat_id = payload.get("chat_id")
+
+    transcript = payload.get("transcript")
+    if transcript is None and (payload.get("file_id") or payload.get("voice_file_id")):
+        transcript = transcribe_voice_payload(payload)
+
+    return handle_transcript(
+        parent_id,
+        date,
+        transcript or "",
+        message_id,
+        chat_id=chat_id,
+    )
+
+
+def lambda_handler(event, context):  # pragma: no cover - AWS entry point
+    records = event.get("Records") if isinstance(event, dict) else None
+    if not records:
+        payload = event if isinstance(event, dict) else json.loads(event)
+        return {"processed": [process_payload(payload)]}
+
+    processed = []
+    failures = []
+    for record in records:
+        try:
+            body = record.get("body", "{}")
+            payload = json.loads(body) if isinstance(body, str) else body
+            processed.append(process_payload(payload))
+        except Exception:
+            logger.exception(
+                "process_reply failed for record %s", record.get("messageId")
             )
-        )
-    return {"processed": results}
+            failures.append({"itemIdentifier": record.get("messageId")})
+    return {"processed": processed, "batchItemFailures": failures}

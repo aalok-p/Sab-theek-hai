@@ -1,0 +1,24 @@
+# SAM deploy settings for Sab Theek Hai (no secrets live here).
+# Usage: sam build && sam deploy --guided   (or plain `sam deploy`)
+
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "sab-theek-hai"
+region = "ap-south-1"
+resolve_s3 = true
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+disable_rollback = false
+parameter_overrides = "DemoSpeed=60 AmplifyOrigin=*"
+
+[default.build.parameters]
+use_container = false
+parallel = true
+cached = true
+
+[default.local_start_api.parameters]
+warm_containers = "EAGER"
+
+[default.local_start_lambda.parameters]
+warm_containers = "EAGER"

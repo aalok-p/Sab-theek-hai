@@ -54,7 +54,14 @@ def _post_json(method: str, payload: dict) -> dict:
         return json.loads(response.read().decode())
 
 
-def _post_multipart(method: str, fields: dict, filename: str, content: bytes) -> dict:
+def _post_multipart(
+    method: str,
+    fields: dict,
+    filename: str,
+    content: bytes,
+    field_name: str = "voice",
+    mime_type: str = "audio/mpeg",
+) -> dict:
     boundary = "----sth" + uuid.uuid4().hex
     chunks: list[bytes] = []
     for key, value in fields.items():
@@ -64,9 +71,9 @@ def _post_multipart(method: str, fields: dict, filename: str, content: bytes) ->
         chunks.append(b"\r\n")
     chunks.append(f"--{boundary}\r\n".encode())
     chunks.append(
-        f'Content-Disposition: form-data; name="voice"; filename="{filename}"\r\n'.encode()
+        f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'.encode()
     )
-    chunks.append(b"Content-Type: audio/mpeg\r\n\r\n")
+    chunks.append(f"Content-Type: {mime_type}\r\n\r\n".encode())
     chunks.append(content)
     chunks.append(b"\r\n")
     chunks.append(f"--{boundary}--\r\n".encode())
@@ -101,12 +108,34 @@ def send_voice(
     chat_id: int | str,
     audio: bytes,
     caption: str = "",
-    filename: str = "checkin.mp3",
+    filename: str = "checkin.ogg",
+    mime_type: str | None = None,
 ) -> dict:
+    """Send a voice bubble. OGG/Opus is what Telegram shows as a voice note."""
     fields = {"chat_id": chat_id}
     if caption:
         fields["caption"] = caption
-    return _post_multipart("sendVoice", fields, filename, audio)
+    content_type = mime_type or (
+        "audio/ogg" if filename.lower().endswith((".ogg", ".oga", ".opus")) else "audio/mpeg"
+    )
+    return _post_multipart(
+        "sendVoice", fields, filename, audio, field_name="voice", mime_type=content_type
+    )
+
+
+def send_audio(
+    chat_id: int | str,
+    audio: bytes,
+    caption: str = "",
+    filename: str = "checkin.mp3",
+) -> dict:
+    """Fallback when ffmpeg is unavailable: an audio attachment, not a bubble."""
+    fields = {"chat_id": chat_id}
+    if caption:
+        fields["caption"] = caption
+    return _post_multipart(
+        "sendAudio", fields, filename, audio, field_name="audio", mime_type="audio/mpeg"
+    )
 
 
 def get_file(file_id: str) -> str:
@@ -122,3 +151,7 @@ def download_file(file_path: str) -> bytes:
 
 def answer_callback(callback_id: str, text: str = "") -> dict:
     return _post_json("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
+
+
+def answer_callback_query(callback_id: str, text: str = "") -> dict:
+    return answer_callback(callback_id, text)
