@@ -70,6 +70,14 @@ def find_parent_by_chat(chat_id: object) -> dict | None:
     return None
 
 
+def find_contact_by_chat(chat_id: object) -> dict | None:
+    wanted = str(chat_id)
+    for contact in db.all_contacts():
+        if contact.get("tg_chat_id") is not None and str(contact.get("tg_chat_id")) == wanted:
+            return contact
+    return None
+
+
 def link_parent_chat(parent: dict, chat_id: object) -> dict:
     """Store the parent's Telegram chat id after they press Start."""
     db.update_parent(parent["parent_id"], {"tg_chat_id": chat_id})

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,12 +5,11 @@ import {
   Link2Off,
   LockKeyhole,
   LockOpen,
-  Mail,
   Send,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { Field, inputClass, primaryButtonClass, secondaryButtonClass } from "./ui.jsx";
+import { primaryButtonClass, secondaryButtonClass } from "./ui.jsx";
 
 export default function UnlockScreen({
   mode = "new",
@@ -24,15 +22,6 @@ export default function UnlockScreen({
   onBack,
   onTelegram,
 }) {
-  const [contact, setContact] = useState("");
-  const [sent, setSent] = useState(false);
-
-  const sendMagicLink = (event) => {
-    event.preventDefault();
-    if (!contact.trim()) return;
-    setSent(true);
-  };
-
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-between gap-xl px-lg py-xl">
       <header className="flex flex-col items-center gap-sm pt-md text-center">
@@ -132,50 +121,17 @@ export default function UnlockScreen({
                 </p>
               </header>
 
-              {sent ? (
-                <div className="flex flex-col gap-sm rounded-control bg-primary-container p-lg text-on-primary-container">
-                  <div className="flex items-center gap-sm">
-                    <Mail className="h-5 w-5" aria-hidden="true" />
-                    <span className="font-label text-label-lg">Magic link sent</span>
-                  </div>
-                  <p className="font-body text-body-md">
-                    In this demo, use the private family link below. In production, the link would arrive at{" "}
-                    <strong>{contact}</strong>.
-                  </p>
-                  <button type="button" onClick={onDemo} className={primaryButtonClass}>
-                    Open demo dashboard
-                  </button>
-                </div>
-              ) : (
-                <form className="flex flex-col gap-md" onSubmit={sendMagicLink}>
-                  <button type="button" onClick={onTelegram || onDemo} className={primaryButtonClass}>
-                    <Send className="h-5 w-5" aria-hidden="true" />
-                    Continue with Telegram
-                  </button>
+              <div className="flex flex-col gap-md">
+                <button type="button" onClick={onTelegram || onDemo} className={primaryButtonClass}>
+                  <Send className="h-5 w-5" aria-hidden="true" />
+                  Continue with Telegram
+                </button>
 
-                  <div className="flex items-center gap-md">
-                    <div className="h-px flex-1 bg-outline" />
-                    <span className="font-label text-label-sm text-muted">or get a magic link</span>
-                    <div className="h-px flex-1 bg-outline" />
-                  </div>
-
-                  <Field label="Email or phone number">
-                    <input
-                      className={inputClass}
-                      value={contact}
-                      onChange={(event) => setContact(event.target.value)}
-                      placeholder="divyanshi@example.com or +91 98..."
-                      autoComplete="email"
-                      inputMode="email"
-                    />
-                  </Field>
-
-                  <button type="submit" disabled={!contact.trim()} className={secondaryButtonClass}>
-                    <Mail className="h-5 w-5" aria-hidden="true" />
-                    Send magic link
-                  </button>
-                </form>
-              )}
+                <p className="text-center font-body text-body-md text-muted">
+                  Already linked? Send <strong>/link</strong> to the bot to get your private dashboard link. New
+                  families can start setup below.
+                </p>
+              </div>
 
               <div className="flex items-center gap-sm rounded-control border border-dashed border-outline bg-surface p-sm">
                 <ShieldCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />

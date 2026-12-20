@@ -182,6 +182,14 @@ def render_checkin_ack() -> str:
     return "Check-in bhej raha hoon."
 
 
+def render_dashboard_link(url: str) -> str:
+    return f"Your private family dashboard: {url}"
+
+
+def render_dashboard_link_missing() -> str:
+    return "This account is linked, but the dashboard link is not configured yet. Please contact the family admin."
+
+
 def render_child_paused(parent: dict[str, Any]) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
     return f"{name} has paused the daily check-ins."

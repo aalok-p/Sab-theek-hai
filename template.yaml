@@ -18,12 +18,12 @@ Parameters:
     Description: "1 = real intervals; 60 = demo speed (sweeper every minute)."
   AmplifyOrigin:
     Type: String
-    Default: ""
-    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com. Leave empty to deny cross-origin requests.
+    Default: "https://sab-theek-hai.amplify.app"
+    Description: Exact Amplify frontend origin allowed by API CORS (no trailing slash). Leave empty to deny cross-origin requests.
   DashboardUrl:
     Type: String
-    Default: ""
-    Description: Amplify URL used by the "Open dashboard" button on alerts.
+    Default: "https://sab-theek-hai.amplify.app"
+    Description: Amplify frontend URL used by the "Open dashboard" button on alerts (no trailing slash).
   TelegramTokenParam:
     Type: String
     Default: /sth/telegram_token

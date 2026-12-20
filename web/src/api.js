@@ -13,10 +13,10 @@ function requiredEnv(name) {
  * With no family in the URL the page uses mock data for the explicit demo flow.
  */
 export async function fetchDashboard(family, token) {
-  const base = apiBase();
   if (!family) {
     return { data: mock, source: "mock" };
   }
+  const base = apiBase();
   const url = `${base}/dashboard?family=${encodeURIComponent(
     family
   )}&k=${encodeURIComponent(token || "")}`;
@@ -31,7 +31,14 @@ export async function fetchDashboard(family, token) {
 }
 
 function apiBase() {
-  return requiredEnv("VITE_API_URL").replace(/\/$/, "");
+  // Accept either the API base URL or the old value that included /dashboard.
+  // The first deployment had VITE_API_URL=https://.../dashboard, which turned
+  // every request into .../dashboard/dashboard. Normalise it here so a stale
+  // Amplify environment variable cannot break the live dashboard again.
+  return requiredEnv("VITE_API_URL")
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/dashboard$/, "");
 }
 
 function familyUrl(path, family, token) {
@@ -106,12 +113,28 @@ export function telegramBotUrl(start) {
   return url.toString();
 }
 
+export function telegramConnectUrl(inviteCode, role = "child") {
+  if (!inviteCode) return telegramBotUrl();
+  return telegramBotUrl(role === "parent" ? inviteCode : `${role}_${inviteCode}`);
+}
+
 export function dashboardLink(family, token) {
-  const base = apiBase();
-  if (!family) return window.location.href;
-  return `${base}/dashboard?family=${encodeURIComponent(family)}&k=${encodeURIComponent(
-    token || ""
-  )}`;
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  if (!family) {
+    url.searchParams.set("demo", "1");
+    return url.toString();
+  }
+  url.searchParams.set("family", family);
+  url.searchParams.set("k", token || "");
+  return url.toString();
+}
+
+export function parentViewLink(family, token) {
+  const url = new URL(dashboardLink(family, token));
+  url.searchParams.set("view", "parent");
+  return url.toString();
 }
 
 export async function fetchWeather(lat = 15.8497, lon = 74.4977) {

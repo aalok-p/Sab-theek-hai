@@ -5,7 +5,7 @@ Every update:
   2. update_id is claimed in ``updates_seen`` (one row/handling on Telegram retry).
   3. Voice -> reply-queue SQS, text -> reply-queue as a transcript.
   4. /start <code>, /start child_<code>, /start neighbour_<code>, /band,
-     /shuru and /checkin are handled here.
+     /shuru, /checkin and /link are handled here.
   5. callback_query ack:<family>:<alert_id> -> notify.ack().
   6. Return 200 fast with the instant "Sun liya, dhanyavaad.".
 """
@@ -242,6 +242,18 @@ def _checkin(chat_id) -> None:
     _invoke_send_checkin(parent["parent_id"])
 
 
+def _link(chat_id) -> None:
+    contact = onboarding.find_contact_by_chat(chat_id)
+    if not contact or contact.get("role") != "child":
+        _send(chat_id, i18n.render_start_help())
+        return
+    url = notify.dashboard_url(contact.get("family_id", ""))
+    if not url:
+        _send(chat_id, i18n.render_dashboard_link_missing())
+        return
+    _send(chat_id, i18n.render_dashboard_link(url))
+
+
 def _handle_command(
     text: str, chat_id, message_id: object, first_name: str | None
 ) -> None:
@@ -257,6 +269,8 @@ def _handle_command(
         _shuru(chat_id)
     elif command == "/checkin":
         _checkin(chat_id)
+    elif command == "/link":
+        _link(chat_id)
     else:
         logger.info("ignored unknown command %s message_id=%s", command, message_id)
 
