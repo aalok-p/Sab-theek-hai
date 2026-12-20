@@ -80,9 +80,9 @@ export default function WeeklyReport({
     const title = `Sab Theek Hai weekly summary for ${selected?.call || selected?.name || "family member"}`;
     const text = `${title}\n${weekRangeLabel(report)}\n\n- ${summaryLines.join("\n- ")}`;
     try {
-      const ok = await copyText(text);
+      await copyText(text);
       setCopied(true);
-      onToast?.(ok ? "Doctor summary copied." : "Copy is not available in this browser.");
+      onToast?.("Doctor summary copied.");
       setTimeout(() => setCopied(false), 1800);
     } catch {
       onToast?.("Could not copy the summary.");

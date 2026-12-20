@@ -1,16 +1,23 @@
 import mock from "./mock/dashboard.json";
 
+function requiredEnv(name) {
+  const value = import.meta.env[name];
+  if (!value) {
+    throw new Error(`${name} is not set. Configure the dashboard environment before using it.`);
+  }
+  return value;
+}
+
 /**
  * One JSON endpoint: GET /dashboard?family=<id>&k=<token>.
- * With no VITE_API_URL (or no family in the URL) the page uses mock data so it
- * can be built before the API exists.
+ * With no family in the URL the page uses mock data for the explicit demo flow.
  */
 export async function fetchDashboard(family, token) {
-  const base = import.meta.env.VITE_API_URL;
-  if (!base || !family) {
+  const base = apiBase();
+  if (!family) {
     return { data: mock, source: "mock" };
   }
-  const url = `${base.replace(/\/$/, "")}/dashboard?family=${encodeURIComponent(
+  const url = `${base}/dashboard?family=${encodeURIComponent(
     family
   )}&k=${encodeURIComponent(token || "")}`;
   const response = await fetch(url);
@@ -24,12 +31,12 @@ export async function fetchDashboard(family, token) {
 }
 
 function apiBase() {
-  return (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+  return requiredEnv("VITE_API_URL").replace(/\/$/, "");
 }
 
 function familyUrl(path, family, token) {
   const base = apiBase();
-  if (!base || !family) return null;
+  if (!family) throw new Error("Family id is missing from this request.");
   const query = new URLSearchParams({ family });
   if (token) query.set("k", token);
   return `${base}${path}?${query.toString()}`;
@@ -37,9 +44,7 @@ function familyUrl(path, family, token) {
 
 async function request(path, { method = "GET", family, token, body } = {}) {
   const base = apiBase();
-  if (!base) return null;
   const url = path === "/family" && method === "POST" ? `${base}/family` : familyUrl(path, family, token);
-  if (!url) return null;
   const response = await fetch(url, {
     method,
     headers: {
@@ -51,6 +56,9 @@ async function request(path, { method = "GET", family, token, body } = {}) {
   const data = await response.json().catch(() => ({}));
   if (response.status === 403) throw new Error("This link is not valid any more.");
   if (!response.ok) throw new Error(data.error || "Could not save right now.");
+  if (!data || typeof data !== "object") {
+    throw new Error("The server returned an empty response.");
+  }
   return data;
 }
 
@@ -92,17 +100,16 @@ export function requestTestCheckin(family, token, parentId) {
 }
 
 export function telegramBotUrl(start) {
-  const base = import.meta.env.VITE_TELEGRAM_BOT_URL || "";
-  if (!base) return "";
+  const base = requiredEnv("VITE_TELEGRAM_BOT_URL");
   const url = new URL(base);
   if (start) url.searchParams.set("start", start);
   return url.toString();
 }
 
 export function dashboardLink(family, token) {
-  const base = import.meta.env.VITE_API_URL || window.location.origin;
+  const base = apiBase();
   if (!family) return window.location.href;
-  return `${base.replace(/\/$/, "")}/dashboard?family=${encodeURIComponent(family)}&k=${encodeURIComponent(
+  return `${base}/dashboard?family=${encodeURIComponent(family)}&k=${encodeURIComponent(
     token || ""
   )}`;
 }
@@ -182,18 +189,9 @@ export async function fetchWeatherForCity(city) {
 }
 
 export async function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return true;
+  if (!navigator.clipboard?.writeText) {
+    throw new Error("Clipboard is not available in this browser.");
   }
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  const ok = document.execCommand("copy");
-  document.body.removeChild(area);
-  return ok;
+  await navigator.clipboard.writeText(text);
+  return true;
 }

@@ -177,6 +177,7 @@ export default function App() {
   };
 
   const updateSettings = async (patch) => {
+    const previous = store.settings;
     setStore((current) => ({
       ...current,
       settings: { ...current.settings, ...patch },
@@ -185,13 +186,15 @@ export default function App() {
       const result = await patchSettings(activeFamily, activeToken, {
         settings: settingsToApi(patch),
       });
-      if (result?.settings) {
-        setStore((current) => ({
-          ...current,
-          settings: { ...current.settings, ...(settingsFromApi(result.settings) || {}) },
-        }));
+      if (!result?.settings) {
+        throw new Error("The server did not return the saved settings.");
       }
+      setStore((current) => ({
+        ...current,
+        settings: { ...current.settings, ...(settingsFromApi(result.settings) || {}) },
+      }));
     } catch (error) {
+      setStore((current) => ({ ...current, settings: previous }));
       setToast(error.message || "Could not save settings right now.");
     }
   };
@@ -206,16 +209,16 @@ export default function App() {
   };
 
   const openTelegram = () => {
-    const url = telegramBotUrl();
-    if (url) {
+    try {
+      const url = telegramBotUrl();
       window.open(url, "_blank", "noopener,noreferrer");
-    } else {
-      startDemo();
+    } catch (error) {
+      setToast(error.message || "Telegram link is not configured.");
     }
   };
 
   const finishOnboarding = async (payload) => {
-    let info = null;
+    let info;
     try {
       info = await createFamily({
         family_name: payload.familyName,
@@ -226,56 +229,41 @@ export default function App() {
       setToast(error.message || "Could not save your family right now.");
       throw error;
     }
-    if (info) {
-      const nextFamilyId = info.family_id;
-      const nextToken = info.dash_token;
-      const nextMembers = buildMembersFromDashboard(
-        { members: info.members || [], parent: { city: payload.primary?.city } },
-        "live"
-      );
-      setStore((current) => ({
-        ...current,
-        started: true,
-        onboarded: true,
-        familyId: nextFamilyId,
-        dashToken: nextToken,
-        welcomeName: info.welcome_name || payload.welcomeName,
-        familyName: info.family_name || payload.familyName,
-        contacts: info.contacts || current.contacts,
-        members: nextMembers,
-        membersSeeded: true,
-        settings: {
-          ...current.settings,
-          ...(settingsFromApi(info.settings) || {}),
-          checkinTime: payload.primary?.time || current.settings.checkinTime,
-          scheduleDays: payload.primary?.days || current.settings.scheduleDays,
-        },
-      }));
-      window.history.replaceState(
-        {},
-        "",
-        `${window.location.pathname}?family=${encodeURIComponent(nextFamilyId)}&k=${encodeURIComponent(nextToken)}`
-      );
-      setToast(`You’re all set, ${payload.welcomeName}.`);
-      loadDashboard({ family: nextFamilyId, linkToken: nextToken, showUnlock: true });
-      return;
+    if (!info?.family_id) {
+      setToast("Family created but the server returned no id.");
+      throw new Error("The server returned no family id.");
     }
+    const nextFamilyId = info.family_id;
+    const nextToken = info.dash_token;
+    const nextMembers = buildMembersFromDashboard(
+      { members: info.members || [], parent: { city: payload.primary?.city } },
+      "live"
+    );
     setStore((current) => ({
       ...current,
       started: true,
       onboarded: true,
-      welcomeName: payload.welcomeName,
-      familyName: payload.familyName,
-      members: (payload.members || []).map(normalizeMember),
+      familyId: nextFamilyId,
+      dashToken: nextToken,
+      welcomeName: info.welcome_name || payload.welcomeName,
+      familyName: info.family_name || payload.familyName,
+      contacts: info.contacts || current.contacts,
+      members: nextMembers,
       membersSeeded: true,
       settings: {
         ...current.settings,
+        ...(settingsFromApi(info.settings) || {}),
         checkinTime: payload.primary?.time || current.settings.checkinTime,
         scheduleDays: payload.primary?.days || current.settings.scheduleDays,
       },
     }));
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}?family=${encodeURIComponent(nextFamilyId)}&k=${encodeURIComponent(nextToken)}`
+    );
     setToast(`You’re all set, ${payload.welcomeName}.`);
-    loadDashboard({ showUnlock: true });
+    loadDashboard({ family: nextFamilyId, linkToken: nextToken, showUnlock: true });
   };
 
   const saveMember = async (member) => {
@@ -286,7 +274,13 @@ export default function App() {
       const result = exists
         ? await updateMember(activeFamily, activeToken, nextMember)
         : await createMember(activeFamily, activeToken, nextMember);
-      const saved = result?.member ? memberFromApi(result.member, index) : nextMember;
+      if (!result?.member) {
+        throw new Error("The server did not return the saved member.");
+      }
+      const saved = memberFromApi(result.member, index);
+      if (!saved) {
+        throw new Error("The server returned an invalid member.");
+      }
       setStore((current) => {
         const found = current.members.some((item) => item.id === saved.id);
         return {
@@ -307,7 +301,10 @@ export default function App() {
 
   const deleteMember = async (id) => {
     try {
-      await removeMember(activeFamily, activeToken, id);
+      const result = await removeMember(activeFamily, activeToken, id);
+      if (!result?.deleted) {
+        throw new Error("The server did not confirm the member removal.");
+      }
       setStore((current) => {
         const remaining = current.members.filter((member) => member.id !== id);
         if (remaining.length > 0 && !remaining.some((member) => member.primary)) {
@@ -375,7 +372,7 @@ export default function App() {
     const primary = store.members.find((member) => member.primary) || store.members[0];
     try {
       const result = await requestTestCheckin(activeFamily, activeToken, primary?.id);
-      if (result && result.queued === false) {
+      if (!result || result.queued !== true) {
         setToast("Test check-in could not be queued right now.");
         return;
       }
