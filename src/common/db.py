@@ -78,9 +78,13 @@ def to_dynamo(value: Any) -> Any:
     if isinstance(value, float):
         return Decimal(str(value))
     if isinstance(value, dict):
-        return {key: to_dynamo(item) for key, item in value.items()}
+        return {
+            key: to_dynamo(item)
+            for key, item in value.items()
+            if item is not None
+        }
     if isinstance(value, list):
-        return [to_dynamo(item) for item in value]
+        return [to_dynamo(item) for item in value if item is not None]
     return value
 
 
@@ -114,6 +118,7 @@ def put_parent(parent: dict) -> None:
 
 
 def update_parent(parent_id: str, updates: dict) -> None:
+    updates = {key: value for key, value in updates.items() if value is not None}
     names = {}
     values = {}
     parts = []
@@ -228,6 +233,7 @@ def put_checkin(checkin: dict) -> None:
 
 
 def update_checkin(parent_id: str, date: str, updates: dict) -> None:
+    updates = {key: value for key, value in updates.items() if value is not None}
     names = {}
     values = {}
     parts = []

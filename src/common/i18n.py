@@ -318,6 +318,12 @@ _FOLLOWUPS_EN = {
     "meds_why": "Why did you miss the medicine, did it run out?",
 }
 
+_FOLLOWUPS_KN = {
+    "dizziness_when": "ತಲೆಸುತ್ತು ಯಾವಾಗ ಶುರುವಾಯಿತು, ಬಿದ್ದುಬಿಟ್ಟಿರಾ?",
+    "fall_hurt": "ಬಿದ್ದಾಗ ಎಲ್ಲಾದರೂ ಗಾಯವಾಗಿದೆಯಾ?",
+    "meds_why": "ಮಾತ್ರೆ ಏಕೆ ತೆಗೆದುಕೊಳ್ಳಲಿಲ್ಲ, ಖಾಲಿಯಾಯಿತೇ?",
+}
+
 
 def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:
     """Fixed red text to the parent. No model, no medicine advice."""
@@ -339,6 +345,8 @@ def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language
 
 
 def render_followup(code: str, language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_kannada(language):
+        return _FOLLOWUPS_KN.get(code, "")
     if _is_english(language):
         return _FOLLOWUPS_EN.get(code, "")
     return _FOLLOWUPS.get(code, "")
