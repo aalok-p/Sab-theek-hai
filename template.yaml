@@ -620,6 +620,105 @@ Resources:
             Method: OPTIONS
 
   # -------------------------------------------------------------------------
+  # app_api: Android app onboarding, invites, dashboards, chat, emergency
+  # -------------------------------------------------------------------------
+  AppApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-app-api-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.app_api.app.lambda_handler
+      Timeout: 140
+      MemorySize: 512
+      Environment:
+        Variables:
+          TABLE_FAMILIES: !Ref FamiliesTable
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_CHECKINS: !Ref CheckinsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          TABLE_UPDATES: !Ref UpdatesTable
+          TABLE_APP_CHAT: !Ref AppChatTable
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_STT_MODEL: !Ref SarvamSttModel
+          MODEL_ID_PARAM: !Ref BedrockModelIdParam
+          APP_ORIGIN: !Ref AmplifyOrigin
+          APP_INVITE_LINK: "stheekhai://join?code={code}"
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref UpdatesTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AppChatTable}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: "*"
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BedrockModelIdParam}"
+      Events:
+        AppChildPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child
+            Method: POST
+        AppChildOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child
+            Method: OPTIONS
+        AppParentsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parents
+            Method: POST
+        AppParentsPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parents
+            Method: PATCH
+        AppParentsOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parents
+            Method: OPTIONS
+        AppJoinPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/join
+            Method: POST
+        AppJoinOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/join
+            Method: OPTIONS
+        AppChildDashboardGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child/dashboard
+            Method: GET
+        AppChildDashboardOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child/dashboard
+            Method: OPTIONS
+
+  # -------------------------------------------------------------------------
   # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper
   # -------------------------------------------------------------------------
   SthScheduleGroup:
