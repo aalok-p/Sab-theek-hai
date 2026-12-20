@@ -64,10 +64,21 @@ function weatherCopy(weather) {
   };
 }
 
-export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
+export default function ParentView({
+  data,
+  store,
+  onUpdate,
+  onSettingsUpdate,
+  onSaveMember,
+  onAddContact,
+  onRemoveContact,
+  onBack,
+  onToast,
+}) {
   const [tab, setTab] = useState("today");
   const [weather, setWeather] = useState(() => weatherFromDay(data?.days?.[0]));
   const [refreshing, setRefreshing] = useState(false);
+  const [savingSetup, setSavingSetup] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [contactOpen, setContactOpen] = useState(false);
   const [contactForm, setContactForm] = useState({ name: "", relation: "Family", contact: "" });
@@ -146,16 +157,38 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
 
   const sendReply = (type) => {
     onUpdate({ parentReply: type });
-    onToast?.(type === "good" ? "Sent: feeling good today." : "Sent: need a quick call.");
+    onToast?.(type === "good" ? "Preview reply saved: feeling good today." : "Preview reply saved: need a quick call.");
   };
 
   const openVoiceNote = () => {
-    const url = telegramBotUrl();
-    if (url) {
+    try {
+      const url = telegramBotUrl();
       window.open(url, "_blank", "noopener,noreferrer");
-    } else {
+    } catch {
       onToast?.("Open Telegram and send a voice note to your family bot.");
     }
+  };
+
+  const saveSetup = async () => {
+    if (savingSetup) return;
+    setSavingSetup(true);
+    try {
+      if (onSaveMember) {
+        await onSaveMember(primary);
+      } else {
+        onToast?.("Setup saved locally.");
+      }
+    } catch {
+      // saveMember already shows the error toast.
+    } finally {
+      setSavingSetup(false);
+    }
+  };
+
+  const updateSettings = (patch) => {
+    if (onSettingsUpdate) return onSettingsUpdate(patch);
+    onUpdate((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
+    return Promise.resolve(true);
   };
 
   const addNote = () => {
@@ -173,24 +206,31 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
     }));
   };
 
-  const saveContact = () => {
+  const saveContact = async () => {
     if (!contactForm.name.trim() || !contactForm.contact.trim()) {
       onToast?.("Add a name and a phone or Telegram ID.");
       return;
     }
-    onUpdate((current) => ({
-      ...current,
-      contacts: [
-        ...(current.contacts || []),
-        { ...contactForm, id: makeId("contact"), notify: "Red only" },
-      ],
-    }));
+    const nextContact = { ...contactForm, id: makeId("contact"), notify: "Red only" };
+    if (onAddContact) {
+      const ok = await onAddContact(nextContact);
+      if (ok === false) return;
+    } else {
+      onUpdate((current) => ({
+        ...current,
+        contacts: [...(current.contacts || []), nextContact],
+      }));
+      onToast?.("Family member added.");
+    }
     setContactForm({ name: "", relation: "Family", contact: "" });
     setContactOpen(false);
-    onToast?.("Family member added.");
   };
 
-  const removeContact = (id) => {
+  const removeContact = async (id) => {
+    if (onRemoveContact) {
+      await onRemoveContact(id);
+      return;
+    }
     onUpdate((current) => ({
       ...current,
       contacts: (current.contacts || []).filter((contact) => contact.id !== id),
@@ -266,8 +306,8 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                   )}
                   <span className="font-label text-label-md">
                     {reply === "good"
-                      ? "Sent to Divyanshi: Feeling good today."
-                      : "Sent to Divyanshi: Need a quick call."}
+                      ? "Preview reply for Divyanshi: Feeling good today."
+                      : "Preview reply for Divyanshi: Need a quick call."}
                   </span>
                 </div>
               ) : null}
@@ -429,6 +469,15 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                 </div>
                 <span className="shrink-0 font-label text-label-sm text-muted">Active</span>
               </div>
+
+              <button
+                type="button"
+                onClick={saveSetup}
+                disabled={savingSetup}
+                className={`${primaryButtonClass} w-full disabled:opacity-60`}
+              >
+                {savingSetup ? "Saving setup…" : "Save setup"}
+              </button>
             </Card>
 
             <Card className="flex flex-col gap-md">
@@ -501,7 +550,9 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                           {contact.name}
                           {contact.relation ? ` (${contact.relation})` : ""}
                         </span>
-                        <span className="font-label text-label-sm tabular-nums text-muted">{contact.contact}</span>
+                        <span className="font-label text-label-sm tabular-nums text-muted">
+                          {contact.contact || "Telegram connected"}
+                        </span>
                       </div>
                       <button
                         type="button"
@@ -536,7 +587,7 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                       key={theme.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => onUpdate((current) => ({ ...current, settings: { ...current.settings, theme: theme.id } }))}
+                      onClick={() => updateSettings({ theme: theme.id })}
                       className={`flex min-h-[44px] items-center gap-sm rounded-control border px-md py-sm text-left font-label text-label-md transition-colors ${
                         active
                           ? "border-primary bg-primary-container text-on-primary-container"
@@ -554,12 +605,7 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                 <Field label="Check-in language" hint={`Morning check-ins in ${settings.parentLanguage || "Hindi"}.`}>
                   <select
                     value={settings.parentLanguage || "Hindi"}
-                    onChange={(event) =>
-                      onUpdate((current) => ({
-                        ...current,
-                        settings: { ...current.settings, parentLanguage: event.target.value },
-                      }))
-                    }
+                    onChange={(event) => updateSettings({ parentLanguage: event.target.value })}
                     className={inputClass}
                   >
                     <option>Hindi</option>
@@ -577,12 +623,7 @@ export default function ParentView({ data, store, onUpdate, onBack, onToast }) {
                 <input
                   type="checkbox"
                   checked={Boolean(settings.paused)}
-                  onChange={(event) =>
-                    onUpdate((current) => ({
-                      ...current,
-                      settings: { ...current.settings, paused: event.target.checked },
-                    }))
-                  }
+                  onChange={(event) => updateSettings({ paused: event.target.checked })}
                   className="h-5 w-5 rounded-sm border-outline accent-[var(--primary)]"
                 />
               </label>

@@ -19,6 +19,13 @@ DEFAULT_SETTINGS = {
     "schedule_days": "Every day",
 }
 
+LANGUAGE_CODES = {
+    "English": "en-IN",
+    "Hindi": "hi-IN",
+    "Hinglish": "hi-IN",
+    "Marathi": "mr-IN",
+}
+
 SETTINGS_FIELDS = {
     "theme": "theme",
     "child_language": "child_language",
@@ -250,6 +257,14 @@ def sorted_parents(family_id):
 def contact_view(contact):
     data = dict(contact)
     data.pop("dash_token", None)
+    data.setdefault("id", data.get("contact_id"))
+    if not data.get("contact"):
+        tg = data.get("tg") or ""
+        tg_chat_id = data.get("tg_chat_id")
+        data["contact"] = tg or (f"Telegram ID {tg_chat_id}" if tg_chat_id else data.get("email") or "")
+    if not data.get("relation"):
+        role = data.get("role") or "family"
+        data["relation"] = "Child" if role == "child" else "Neighbour" if role == "neighbour" else "Family"
     return data
 
 def family_view(family):
@@ -297,7 +312,8 @@ def send_parent_greeting(parent):
     chat_id = parent.get("tg_chat_id")
     if chat_id in (None, "") or parent.get("welcome_sent_at"):
         return False
-    script = f"{i18n.render_welcome(parent)} {i18n.render_consent_question(parent)}"
+    language = parent.get("language") or "hi-IN"
+    script = f"{i18n.render_welcome(parent, language)} {i18n.render_consent_question(parent, language)}"
     try:
         telegram.send_message(chat_id, script)
     except Exception:
@@ -340,9 +356,11 @@ def handle_create_family(body):
     db.put_family(family)
     created = []
     greetings_sent = 0
+    default_language = LANGUAGE_CODES.get(settings.get("parent_language"), "hi-IN")
     for index, item in enumerate(members_input):
         parent_id = item.get("id") or item.get("member_id") or item.get("parent_id")
-        parent = build_parent(family_id, item, primary=(index == 0), parent_id=parent_id)
+        item_with_language = {**item, "language": item.get("language") or default_language}
+        parent = build_parent(family_id, item_with_language, primary=(index == 0), parent_id=parent_id)
         db.put_parent(parent)
         sync_schedule(parent)
         if send_parent_greeting(parent):
@@ -394,12 +412,16 @@ def handle_post_member(event, body):
     family_id = family_from_request(event, body)
     if not authorised(family_id, request_token(event, body)):
         return json_response(403, {"error": "forbidden"})
-    if not db.get_family(family_id):
+    family = db.get_family(family_id)
+    if not family:
         return json_response(404, {"error": "family not found"})
     existing = sorted_parents(family_id)
     primary = bool(body.get("primary")) or len(existing) == 0
     parent_id = body.get("id") or body.get("member_id") or body.get("parent_id")
-    parent = build_parent(family_id, body, primary=primary, parent_id=parent_id)
+    settings = normalize_settings(family.get("settings") or {})
+    default_language = LANGUAGE_CODES.get(settings.get("parent_language"), "hi-IN")
+    body_with_language = {**body, "language": body.get("language") or default_language}
+    parent = build_parent(family_id, body_with_language, primary=primary, parent_id=parent_id)
     db.put_parent(parent)
     sync_schedule(parent)
     greeting_sent = send_parent_greeting(parent)
@@ -462,6 +484,47 @@ def handle_delete_member(event, body):
         db.update_parent(remaining[0]["parent_id"], {"primary": True})
     return json_response(200, {"deleted": member_id})
 
+def handle_post_contact(event, body):
+    family_id = family_from_request(event, body)
+    if not authorised(family_id, request_token(event, body)):
+        return json_response(403, {"error": "forbidden"})
+    if not db.get_family(family_id):
+        return json_response(404, {"error": "family not found"})
+    name = str(body.get("name") or "").strip()
+    contact_value = str(body.get("contact") or body.get("tg") or "").strip()
+    if not name or not contact_value:
+        return json_response(400, {"error": "name and phone or Telegram ID are required"})
+    relation = str(body.get("relation") or "Family").strip()
+    role = body.get("role") or ("neighbour" if "neighbour" in relation.lower() else "family")
+    contact = {
+        "family_id": family_id,
+        "contact_id": body.get("id") or body.get("contact_id") or f"contact_{uuid.uuid4().hex[:8]}",
+        "role": role,
+        "name": name,
+        "relation": relation,
+        "contact": contact_value,
+        "tg": contact_value if contact_value.startswith("@") else "",
+        "tg_chat_id": chat_id_from_telegram(contact_value),
+        "notify": body.get("notify") or "Red only",
+        "notify_levels": body.get("notify_levels") or ["red"],
+        "opted_in": True,
+    }
+    db.put_contact(contact)
+    return json_response(201, {"contact": contact_view(contact)})
+
+def handle_delete_contact(event, body):
+    family_id = family_from_request(event, body)
+    if not authorised(family_id, request_token(event, body)):
+        return json_response(403, {"error": "forbidden"})
+    contact_id = body.get("id") or body.get("contact_id") or query_params(event).get("id")
+    if not contact_id:
+        return json_response(400, {"error": "contact id is required"})
+    contact = db.get_contact(family_id, contact_id)
+    if not contact:
+        return json_response(404, {"error": "contact not found"})
+    db.delete_contact(family_id, contact_id)
+    return json_response(200, {"deleted": contact_id})
+
 def handle_ack_alert(event, body):
     family_id = family_from_request(event, body)
     if not authorised(family_id, request_token(event, body)):
@@ -512,6 +575,8 @@ def handle_patch_settings(event, body):
                 parent_updates["schedule_days"] = settings["schedule_days"]
                 reminders[0]["days"] = settings["schedule_days"]
             parent_updates["reminders"] = reminders
+        if "parent_language" in changed_keys:
+            parent_updates["language"] = LANGUAGE_CODES.get(settings.get("parent_language"), "hi-IN")
         if parent_updates:
             db.update_parent(parent["parent_id"], parent_updates)
             sync_schedule({**parent, **parent_updates})
@@ -553,6 +618,10 @@ def handle_checkin_test(event, body):
         return json_response(404, {"error": "member not found"})
     if parent.get("paused"):
         return json_response(409, {"error": "check-ins are paused"})
+    if not parent.get("tg_chat_id"):
+        return json_response(409, {"error": "parent has not connected Telegram yet"})
+    if not parent.get("consent_at"):
+        return json_response(409, {"error": "parent has not said Haan on Telegram yet"})
     try:
         queued = invoke_send_checkin(parent["parent_id"])
     except Exception:
@@ -600,6 +669,12 @@ def lambda_handler(event, context):
                 return handle_put_member(event, body)
             if method == "DELETE":
                 return handle_delete_member(event, body)
+            return json_response(405, {"error": "method not allowed"})
+        if path.endswith("/contacts"):
+            if method == "POST":
+                return handle_post_contact(event, body)
+            if method == "DELETE":
+                return handle_delete_contact(event, body)
             return json_response(405, {"error": "method not allowed"})
         if path.endswith("/family"):
             if method == "POST":

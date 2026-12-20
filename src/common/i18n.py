@@ -68,6 +68,10 @@ def _pick(values: list[str], index: int) -> str:
     return values[index % len(values)]
 
 
+def _is_english(language: str | None) -> bool:
+    return str(language or "").lower().startswith("en")
+
+
 def _temp(weather: dict[str, Any]) -> float | None:
     for key in ("temp_c", "temp_min_c"):
         value = weather.get(key)
@@ -83,7 +87,7 @@ def render_checkin(
     parent: dict[str, Any],
     weather: dict[str, Any] | None,
     date: str | date_cls | None = None,
-    language: str = DEFAULT_LANGUAGE,  # noqa: ARG001 - reserved for a second language
+    language: str = DEFAULT_LANGUAGE,
 ) -> str:
     """The morning voice script: weather, medicines, one open question."""
     weather = weather or {}
@@ -96,6 +100,26 @@ def render_checkin(
 
     fog = bool(weather.get("fog")) or "fog" in str(weather.get("summary", "")).lower() or "kohra" in str(
         weather.get("summary", "")).lower()
+    meds = parent.get("meds") or []
+
+    if _is_english(language):
+        fog_line = " It is foggy, so walk slowly this morning." if fog else ""
+        if temp is not None and temp < 12:
+            cold_line = " Wear warm clothes and cover your head."
+            angithi_line = " If a room heater is on, keep a window slightly open."
+        elif temp is not None and temp < 18:
+            cold_line = " Wear a light sweater."
+            angithi_line = ""
+        else:
+            cold_line = ""
+            angithi_line = ""
+        medicine_question = "Did you take your morning medicine?" if meds else "Did you take your medicine on time?"
+        return (
+            f"Good morning, {name}. It is {temp_txt} degrees in {city} today.{fog_line}{cold_line} "
+            f"{medicine_question} Any dizziness or trouble breathing? "
+            f"Just send a short voice note.{angithi_line} Take care."
+        )
+
     fog_line = " Aur kohra hai, subah dheere chalna." if fog else ""
 
     if temp is not None and temp < 12:
@@ -108,7 +132,6 @@ def render_checkin(
         cold_line = ""
         angithi_line = ""
 
-    meds = parent.get("meds") or []
     medicine_question = "Subah ki dawai li?" if meds else "Dawai waqt par li?"
 
     return (
@@ -120,37 +143,55 @@ def render_checkin(
     )
 
 
-def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_english(language):
+        return (
+            f"Namaste {name}. I am your family check-in bot. I will ask how you are every morning. "
+            "You can reply with a voice note. If you are okay, just say 'haan' or 'yes'."
+        )
     return (
         f"Namaste {name}. Main aapka dost bot hoon. Roz subah haal poochhunga. "
         "Aap bolkar jawab dena. Theek hai toh 'haan' bol do."
     )
 
 
-def render_ack(language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_ack(language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_english(language):
+        return "Got it, thank you."
     return "Sun liya, dhanyavaad."
 
 
-def render_unclear(language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_unclear(language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_english(language):
+        return "Please say that again a little more clearly."
     return "Thoda saaf bolkar dobara bhejiye."
 
 
-def render_nudge(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_nudge(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_english(language):
+        return f"{name}, please send a short voice note. I am listening."
     return f"{name}, ek chhota voice note bhej dena. Main sun raha hoon."
 
 
-def render_consent_question(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_consent_question(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_english(language):
+        return (
+            f"{name}, would you like a short voice check-in every morning? "
+            "Say 'haan' or 'yes' to start. Send /band to stop."
+        )
     return (
         f"{name}, kya aap roz subah ek chhota voice check-in chahte hain? "
         "Haan bolne par main shuru karunga. Band karne ke liye /band bhejna."
     )
 
 
-def render_consent_ack(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_consent_ack(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_english(language):
+        return f"Thank you {name}. I will ask how you are every morning now."
     return f"Dhanyavaad {name}. Ab main roz subah haal poochhunga."
 
 
@@ -209,16 +250,30 @@ def render_second_day_red(parent: dict[str, Any]) -> str:
     )
 
 
-def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+_FOLLOWUPS_EN = {
+    "dizziness_when": "When did the dizziness start, and did you fall?",
+    "fall_hurt": "Did you hurt yourself anywhere when you fell?",
+    "meds_why": "Why did you miss the medicine, did it run out?",
+}
+
+
+def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:
     """Fixed red text to the parent. No model, no medicine advice."""
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_english(language):
+        return (
+            f"{name}, I have informed your family. "
+            "If you are very unwell, please call 112 or 108 right now."
+        )
     return (
         f"{name}, maine aapke {child_word} ko khabar kar di hai. "
         "Agar takleef zyada ho toh abhi 112 ya 108 par phone kijiye."
     )
 
 
-def render_followup(code: str, language: str = DEFAULT_LANGUAGE) -> str:  # noqa: ARG001
+def render_followup(code: str, language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_english(language):
+        return _FOLLOWUPS_EN.get(code, "")
     return _FOLLOWUPS.get(code, "")
 
 

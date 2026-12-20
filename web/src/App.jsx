@@ -3,9 +3,11 @@ import { BarChart3, Home, Settings, Users } from "lucide-react";
 import {
   ackAlert as sendAlertAck,
   copyText,
+  createContact,
   createFamily,
   createMember,
   dashboardLink,
+  deleteContact as removeContactApi,
   deleteMember as removeMember,
   fetchDashboard,
   fetchFamily,
@@ -19,6 +21,7 @@ import {
 import {
   applyTheme,
   buildMembersFromDashboard,
+  contactsFromApi,
   defaultFamilyStore,
   loadFamilyStore,
   memberFromApi,
@@ -100,8 +103,8 @@ export default function App() {
   }, [store.settings.theme]);
 
   const loadDashboard = async ({
-    family = linkFamily || store.familyId,
-    linkToken = token || store.dashToken,
+    family = forceDemo ? "" : linkFamily || store.familyId,
+    linkToken = forceDemo ? "" : token || store.dashToken,
     showUnlock = false,
     nextView = "dashboard",
     nextTab = "today",
@@ -135,7 +138,7 @@ export default function App() {
             dashToken: linkToken || current.dashToken,
             familyName: familyInfo.family_name || current.familyName,
             welcomeName: familyInfo.welcome_name || current.welcomeName,
-            contacts: remoteContacts.length > 0 ? remoteContacts : current.contacts,
+            contacts: remoteContacts.length > 0 ? contactsFromApi(remoteContacts) : current.contacts,
             settings: { ...current.settings, ...(settingsFromApi(familyInfo.settings) || {}) },
             members:
               remoteMembers.length > 0
@@ -174,8 +177,8 @@ export default function App() {
       routeOnLoad.unlockMode === "loading";
     if (shouldFetch) {
       loadDashboard({
-        family: params.get("family") || cached.familyId,
-        linkToken: params.get("k") || cached.dashToken,
+        family: forceDemo ? "" : params.get("family") || cached.familyId,
+        linkToken: forceDemo ? "" : params.get("k") || cached.dashToken,
         showUnlock: routeOnLoad.unlockMode === "loading",
         nextView: routeOnLoad.view === "parent" || routeOnLoad.view === "report" ? routeOnLoad.view : "dashboard",
         nextTab: allowedTabs.includes(params.get("tab")) ? params.get("tab") : "today",
@@ -185,8 +188,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activeFamily = linkFamily || store.familyId;
-  const activeToken = token || store.dashToken;
+  const demoSession = forceDemo || dashboard.source === "mock";
+  const activeFamily = demoSession ? "" : linkFamily || store.familyId;
+  const activeToken = demoSession ? "" : token || store.dashToken;
 
   useEffect(() => {
     if (!activeFamily) return undefined;
@@ -217,6 +221,9 @@ export default function App() {
       ...current,
       settings: { ...current.settings, ...patch },
     }));
+    if (!activeFamily || dashboard.source === "mock") {
+      return true;
+    }
     try {
       const result = await patchSettings(activeFamily, activeToken, {
         settings: settingsToApi(patch),
@@ -228,15 +235,17 @@ export default function App() {
         ...current,
         settings: { ...current.settings, ...(settingsFromApi(result.settings) || {}) },
       }));
+      return true;
     } catch (error) {
       setStore((current) => ({ ...current, settings: previous }));
       setToast(error.message || "Could not save settings right now.");
+      return false;
     }
   };
 
   const startDemo = () => {
     setStore((current) => ({ ...current, started: true }));
-    loadDashboard({ showUnlock: true });
+    loadDashboard({ family: "", linkToken: "", showUnlock: true });
   };
 
   const startSetup = () => {
@@ -282,7 +291,7 @@ export default function App() {
       dashToken: nextToken,
       welcomeName: info.welcome_name || payload.welcomeName,
       familyName: info.family_name || payload.familyName,
-      contacts: info.contacts || current.contacts,
+      contacts: info.contacts ? contactsFromApi(info.contacts) : current.contacts,
       members: nextMembers,
       membersSeeded: true,
       settings: {
@@ -342,9 +351,11 @@ export default function App() {
         };
       });
       setToast(
-        result.greeting_sent
-          ? "Family member saved. Greeting sent on Telegram."
-          : "Family member saved. Copy their Telegram invite so the bot can greet them."
+        exists
+          ? "Family member updated."
+          : result.greeting_sent
+            ? "Family member saved. Greeting sent on Telegram."
+            : "Family member saved. Copy their Telegram invite so the bot can greet them."
       );
       return true;
     } catch (error) {
@@ -385,15 +396,65 @@ export default function App() {
     }
   };
 
+  const saveContact = async (contact) => {
+    const nextContact = { ...contact, id: contact.id || `contact_${Date.now()}` };
+    if (!activeFamily || dashboard.source === "mock") {
+      setStore((current) => ({ ...current, contacts: [...(current.contacts || []), nextContact] }));
+      setToast("Family member added in preview.");
+      return true;
+    }
+    try {
+      const result = await createContact(activeFamily, activeToken, nextContact);
+      if (!result?.contact) {
+        throw new Error("The server did not return the saved contact.");
+      }
+      const saved = contactsFromApi([result.contact])[0];
+      setStore((current) => ({ ...current, contacts: [...(current.contacts || []), saved] }));
+      setToast("Family member added.");
+      return true;
+    } catch (error) {
+      setToast(error.message || "Could not add this family member right now.");
+      return false;
+    }
+  };
+
+  const deleteFamilyContact = async (id) => {
+    if (!activeFamily || dashboard.source === "mock") {
+      setStore((current) => ({
+        ...current,
+        contacts: (current.contacts || []).filter((contact) => contact.id !== id),
+      }));
+      setToast("Contact removed in preview.");
+      return true;
+    }
+    try {
+      const result = await removeContactApi(activeFamily, activeToken, id);
+      if (!result?.deleted) {
+        throw new Error("The server did not confirm the contact removal.");
+      }
+      setStore((current) => ({
+        ...current,
+        contacts: (current.contacts || []).filter((contact) => contact.id !== id),
+      }));
+      setToast("Contact removed.");
+      return true;
+    } catch (error) {
+      setToast(error.message || "Could not remove this contact right now.");
+      return false;
+    }
+  };
+
   const ackAlert = async (alert, key) => {
     const by = store.welcomeName || "Divyanshi";
     const alertId = alert.alert_id || alert.sk || key;
     const at = new Date().toISOString();
-    try {
-      await sendAlertAck(activeFamily, activeToken, alertId, by);
-    } catch (error) {
-      setToast(error.message || "Could not acknowledge the alert right now.");
-      return;
+    if (activeFamily && dashboard.source !== "mock") {
+      try {
+        await sendAlertAck(activeFamily, activeToken, alertId, by);
+      } catch (error) {
+        setToast(error.message || "Could not acknowledge the alert right now.");
+        return;
+      }
     }
     setStore((current) => ({
       ...current,
@@ -434,9 +495,17 @@ export default function App() {
       setToast("Check-ins are paused. Resume them first.");
       return;
     }
+    if (!activeFamily || dashboard.source === "mock") {
+      setToast("Test check-ins are available on the live family dashboard.");
+      return;
+    }
     const primary = store.members.find((member) => member.primary) || store.members[0];
+    if (!primary) {
+      setToast("Add a family member first.");
+      return;
+    }
     try {
-      const result = await requestTestCheckin(activeFamily, activeToken, primary?.id);
+      const result = await requestTestCheckin(activeFamily, activeToken, primary.id);
       if (!result || result.queued !== true) {
         setToast("Test check-in could not be queued right now.");
         return;
@@ -567,6 +636,10 @@ export default function App() {
           data={dashboard.data}
           store={store}
           onUpdate={updateStore}
+          onSettingsUpdate={updateSettings}
+          onSaveMember={saveMember}
+          onAddContact={saveContact}
+          onRemoveContact={deleteFamilyContact}
           onBack={() => setRoute({ view: "dashboard", unlockMode: "new" })}
           onToast={setToast}
         />
@@ -601,6 +674,7 @@ export default function App() {
             source={dashboard.source}
             members={store.members}
             welcomeName={store.welcomeName}
+            language={store.settings.childLanguage}
             ackMap={store.alertsAck}
             onAck={ackAlert}
             onReport={() => setRoute({ view: "report", unlockMode: "new" })}

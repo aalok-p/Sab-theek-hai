@@ -54,7 +54,9 @@ export default function WeeklyReport({
   const [copied, setCopied] = useState(false);
 
   const selected = members.find((member) => member.id === selectedId) || members[0];
-  const days = selected?.primary ? data?.days || [] : [];
+  const days = selected?.primary
+    ? data?.days || []
+    : data?.member_days?.[selected?.id] || [];
   const report = useMemo(() => reportForDays(days, selected), [days, selected]);
   const savedQuestions = questions[selected?.id] || [];
   const questionList = [...report.defaultQuestions, ...savedQuestions];
