@@ -23,6 +23,74 @@ export async function fetchDashboard(family, token) {
   return { data: await response.json(), source: "live" };
 }
 
+function apiBase() {
+  return (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+}
+
+function familyUrl(path, family, token) {
+  const base = apiBase();
+  if (!base || !family) return null;
+  const query = new URLSearchParams({ family });
+  if (token) query.set("k", token);
+  return `${base}${path}?${query.toString()}`;
+}
+
+async function request(path, { method = "GET", family, token, body } = {}) {
+  const base = apiBase();
+  if (!base) return null;
+  const url = path === "/family" && method === "POST" ? `${base}/family` : familyUrl(path, family, token);
+  if (!url) return null;
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { "x-dashboard-token": token } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 403) throw new Error("This link is not valid any more.");
+  if (!response.ok) throw new Error(data.error || "Could not save right now.");
+  return data;
+}
+
+export function fetchFamily(family, token) {
+  return request("/family", { family, token });
+}
+
+export function createFamily(payload) {
+  return request("/family", { method: "POST", body: payload });
+}
+
+export function createMember(family, token, member) {
+  return request("/members", { method: "POST", family, token, body: member });
+}
+
+export function updateMember(family, token, member) {
+  return request("/members", { method: "PUT", family, token, body: member });
+}
+
+export function deleteMember(family, token, id) {
+  return request("/members", { method: "DELETE", family, token, body: { id } });
+}
+
+export function ackAlert(family, token, alertId, by) {
+  return request("/alerts/ack", { method: "POST", family, token, body: { alert_id: alertId, by } });
+}
+
+export function patchSettings(family, token, payload) {
+  return request("/settings", { method: "PATCH", family, token, body: payload });
+}
+
+export function requestTestCheckin(family, token, parentId) {
+  return request("/checkin/test", {
+    method: "POST",
+    family,
+    token,
+    body: parentId ? { parent_id: parentId } : {},
+  });
+}
+
 export function telegramBotUrl(start) {
   const base = import.meta.env.VITE_TELEGRAM_BOT_URL || "";
   if (!base) return "";

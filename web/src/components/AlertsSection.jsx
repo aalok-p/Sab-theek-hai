@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Bell, Check, Phone } from "lucide-react";
 import { timeLabel } from "../lib/family.js";
 import { EmptyState } from "./ui.jsx";
@@ -11,6 +12,16 @@ function when(iso) {
 }
 
 export default function AlertsSection({ alerts = [], familyName = "Divyanshi", ackMap = {}, onAck }) {
+  const [pendingKey, setPendingKey] = useState("");
+  const acknowledge = async (alert, key) => {
+    if (!onAck || pendingKey) return;
+    setPendingKey(key);
+    try {
+      await onAck(alert, key);
+    } finally {
+      setPendingKey("");
+    }
+  };
   const ordered = [...alerts].sort((a, b) => {
     const aAcked = Boolean(a.acked_at || ackMap[a.sk || a.ts]);
     const bAcked = Boolean(b.acked_at || ackMap[b.sk || b.ts]);
@@ -84,11 +95,12 @@ export default function AlertsSection({ alerts = [], familyName = "Divyanshi", a
                   <div className="flex flex-wrap items-center gap-sm">
                     <button
                       type="button"
-                      onClick={() => onAck?.(alert, key)}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-md py-2 font-label text-label-md text-on-primary transition-opacity hover:opacity-95"
+                      onClick={() => acknowledge(alert, key)}
+                      disabled={pendingKey === key}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-md py-2 font-label text-label-md text-on-primary transition-opacity hover:opacity-95 disabled:opacity-60"
                     >
                       <Check className="h-4 w-4" aria-hidden="true" />
-                      Got it
+                      {pendingKey === key ? "Acknowledging…" : "Got it"}
                     </button>
                     <a
                       href="tel:112"

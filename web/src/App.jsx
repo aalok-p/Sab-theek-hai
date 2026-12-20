@@ -1,13 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Home, Settings, Users } from "lucide-react";
-import { copyText, fetchDashboard, telegramBotUrl } from "./api.js";
+import {
+  ackAlert as sendAlertAck,
+  copyText,
+  createFamily,
+  createMember,
+  deleteMember as removeMember,
+  fetchDashboard,
+  fetchFamily,
+  patchSettings,
+  requestTestCheckin,
+  telegramBotUrl,
+  updateMember,
+} from "./api.js";
 import {
   applyTheme,
   buildMembersFromDashboard,
   defaultFamilyStore,
   loadFamilyStore,
+  memberFromApi,
   normalizeMember,
   saveFamilyStore,
+  settingsFromApi,
+  settingsToApi,
   todayFromData,
 } from "./lib/family.js";
 import { SegmentedControl, SkeletonCard, StatusBadge, Toast } from "./components/ui.jsx";
@@ -82,8 +97,8 @@ export default function App() {
   }, [store.settings.theme]);
 
   const loadDashboard = async ({
-    family = linkFamily,
-    linkToken = token,
+    family = linkFamily || store.familyId,
+    linkToken = token || store.dashToken,
     showUnlock = false,
     nextView = "dashboard",
     nextTab = "today",
@@ -92,8 +107,32 @@ export default function App() {
     if (showUnlock) setRoute({ view: "unlock", unlockMode: "loading" });
     try {
       const result = await fetchDashboard(family, linkToken);
-      setDashboard({ status: "ready", data: result.data, source: result.source, error: "" });
+      let familyInfo = null;
+      if (result.source === "live" && family) {
+        try {
+          familyInfo = await fetchFamily(family, linkToken);
+        } catch {
+          familyInfo = null;
+        }
+      }
+      const data = familyInfo
+        ? { ...result.data, members: familyInfo.members || result.data.members || [] }
+        : result.data;
+      setDashboard({ status: "ready", data, source: result.source, error: "" });
       setStore((current) => {
+        if (familyInfo) {
+          return {
+            ...current,
+            familyId: familyInfo.family_id || family,
+            dashToken: linkToken || current.dashToken,
+            familyName: familyInfo.family_name || current.familyName,
+            welcomeName: familyInfo.welcome_name || current.welcomeName,
+            contacts: familyInfo.contacts || current.contacts,
+            settings: { ...current.settings, ...(settingsFromApi(familyInfo.settings) || {}) },
+            members: buildMembersFromDashboard({ members: familyInfo.members || [], parent: result.data?.parent }, "live"),
+            membersSeeded: true,
+          };
+        }
         if (current.membersSeeded && current.members.length > 0) return current;
         return {
           ...current,
@@ -110,7 +149,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    const routeOnLoad = initialRoute(params, loadFamilyStore());
+    const cached = loadFamilyStore();
+    const routeOnLoad = initialRoute(params, cached);
     const shouldFetch =
       routeOnLoad.view === "dashboard" ||
       routeOnLoad.view === "parent" ||
@@ -118,8 +158,8 @@ export default function App() {
       routeOnLoad.unlockMode === "loading";
     if (shouldFetch) {
       loadDashboard({
-        family: params.get("family"),
-        linkToken: params.get("k"),
+        family: params.get("family") || cached.familyId,
+        linkToken: params.get("k") || cached.dashToken,
         showUnlock: routeOnLoad.unlockMode === "loading",
         nextView: routeOnLoad.view === "parent" || routeOnLoad.view === "report" ? routeOnLoad.view : "dashboard",
         nextTab: allowedTabs.includes(params.get("tab")) ? params.get("tab") : "today",
@@ -129,15 +169,31 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const activeFamily = linkFamily || store.familyId;
+  const activeToken = token || store.dashToken;
+
   const updateStore = (updater) => {
     setStore((current) => (typeof updater === "function" ? updater(current) : { ...current, ...updater }));
   };
 
-  const updateSettings = (patch) => {
+  const updateSettings = async (patch) => {
     setStore((current) => ({
       ...current,
       settings: { ...current.settings, ...patch },
     }));
+    try {
+      const result = await patchSettings(activeFamily, activeToken, {
+        settings: settingsToApi(patch),
+      });
+      if (result?.settings) {
+        setStore((current) => ({
+          ...current,
+          settings: { ...current.settings, ...(settingsFromApi(result.settings) || {}) },
+        }));
+      }
+    } catch (error) {
+      setToast(error.message || "Could not save settings right now.");
+    }
   };
 
   const startDemo = () => {
@@ -158,7 +214,52 @@ export default function App() {
     }
   };
 
-  const finishOnboarding = (payload) => {
+  const finishOnboarding = async (payload) => {
+    let info = null;
+    try {
+      info = await createFamily({
+        family_name: payload.familyName,
+        welcome_name: payload.welcomeName,
+        members: payload.members,
+      });
+    } catch (error) {
+      setToast(error.message || "Could not save your family right now.");
+      throw error;
+    }
+    if (info) {
+      const nextFamilyId = info.family_id;
+      const nextToken = info.dash_token;
+      const nextMembers = buildMembersFromDashboard(
+        { members: info.members || [], parent: { city: payload.primary?.city } },
+        "live"
+      );
+      setStore((current) => ({
+        ...current,
+        started: true,
+        onboarded: true,
+        familyId: nextFamilyId,
+        dashToken: nextToken,
+        welcomeName: info.welcome_name || payload.welcomeName,
+        familyName: info.family_name || payload.familyName,
+        contacts: info.contacts || current.contacts,
+        members: nextMembers,
+        membersSeeded: true,
+        settings: {
+          ...current.settings,
+          ...(settingsFromApi(info.settings) || {}),
+          checkinTime: payload.primary?.time || current.settings.checkinTime,
+          scheduleDays: payload.primary?.days || current.settings.scheduleDays,
+        },
+      }));
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}?family=${encodeURIComponent(nextFamilyId)}&k=${encodeURIComponent(nextToken)}`
+      );
+      setToast(`You’re all set, ${payload.welcomeName}.`);
+      loadDashboard({ family: nextFamilyId, linkToken: nextToken, showUnlock: true });
+      return;
+    }
     setStore((current) => ({
       ...current,
       started: true,
@@ -177,42 +278,81 @@ export default function App() {
     loadDashboard({ showUnlock: true });
   };
 
-  const saveMember = (member) => {
+  const saveMember = async (member) => {
     const nextMember = normalizeMember(member);
-    setStore((current) => {
-      const exists = current.members.some((item) => item.id === nextMember.id);
-      return {
-        ...current,
-        members: exists
-          ? current.members.map((item) => (item.id === nextMember.id ? { ...item, ...nextMember } : item))
-          : [...current.members, nextMember],
-        membersSeeded: true,
-      };
-    });
-    setToast("Family member saved.");
+    const exists = store.members.some((item) => item.id === nextMember.id);
+    const index = exists ? store.members.findIndex((item) => item.id === nextMember.id) : store.members.length;
+    try {
+      const result = exists
+        ? await updateMember(activeFamily, activeToken, nextMember)
+        : await createMember(activeFamily, activeToken, nextMember);
+      const saved = result?.member ? memberFromApi(result.member, index) : nextMember;
+      setStore((current) => {
+        const found = current.members.some((item) => item.id === saved.id);
+        return {
+          ...current,
+          members: found
+            ? current.members.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+            : [...current.members, saved],
+          membersSeeded: true,
+        };
+      });
+      setToast("Family member saved.");
+      return true;
+    } catch (error) {
+      setToast(error.message || "Could not save this member right now.");
+      throw error;
+    }
   };
 
-  const deleteMember = (id) => {
-    setStore((current) => {
-      const removed = current.members.find((member) => member.id === id);
-      const remaining = current.members.filter((member) => member.id !== id);
-      if (remaining.length > 0 && !remaining.some((member) => member.primary)) {
-        remaining[0] = { ...remaining[0], primary: true };
-      }
-      return { ...current, members: remaining };
-    });
-    setToast("Family member removed.");
+  const deleteMember = async (id) => {
+    try {
+      await removeMember(activeFamily, activeToken, id);
+      setStore((current) => {
+        const remaining = current.members.filter((member) => member.id !== id);
+        if (remaining.length > 0 && !remaining.some((member) => member.primary)) {
+          remaining[0] = { ...remaining[0], primary: true };
+        }
+        return { ...current, members: remaining };
+      });
+      setToast("Family member removed.");
+      return true;
+    } catch (error) {
+      setToast(error.message || "Could not remove this member right now.");
+      return false;
+    }
   };
 
-  const ackAlert = (alert, key) => {
+  const ackAlert = async (alert, key) => {
+    const by = store.welcomeName || "Divyanshi";
+    const alertId = alert.alert_id || alert.sk || key;
+    const at = new Date().toISOString();
+    try {
+      await sendAlertAck(activeFamily, activeToken, alertId, by);
+    } catch (error) {
+      setToast(error.message || "Could not acknowledge the alert right now.");
+      return;
+    }
     setStore((current) => ({
       ...current,
       alertsAck: {
         ...current.alertsAck,
-        [key]: { by: current.welcomeName || "Divyanshi", at: new Date().toISOString() },
-        ...(alert.sk ? { [alert.sk]: { by: current.welcomeName || "Divyanshi", at: new Date().toISOString() } } : {}),
+        [key]: { by, at },
+        ...(alert.sk ? { [alert.sk]: { by, at } } : {}),
+        ...(alert.alert_id ? { [alert.alert_id]: { by, at } } : {}),
       },
     }));
+    setDashboard((current) => {
+      if (!current.data) return current;
+      const alerts = (current.data.alerts || []).map((item) => {
+        const match =
+          (alert.alert_id && item.alert_id === alert.alert_id) ||
+          (alert.sk && item.sk === alert.sk) ||
+          (!alert.alert_id && !item.alert_id && item.ts === alert.ts && item.level === alert.level);
+        return match ? { ...item, acked_by: by, acked_at: at } : item;
+      });
+      return { ...current, data: { ...current.data, alerts } };
+    });
     setToast("Alert acknowledged. The family knows you’ve got it.");
   };
 
@@ -227,17 +367,28 @@ export default function App() {
     setToast("Question added for the next visit.");
   };
 
-  const sendTestCheckin = () => {
+  const sendTestCheckin = async () => {
     if (store.settings.paused) {
       setToast("Check-ins are paused. Resume them first.");
       return;
     }
     const primary = store.members.find((member) => member.primary) || store.members[0];
-    setToast(`Test check-in queued for ${primary?.call || "your parent"}.`);
+    try {
+      const result = await requestTestCheckin(activeFamily, activeToken, primary?.id);
+      if (result && result.queued === false) {
+        setToast("Test check-in could not be queued right now.");
+        return;
+      }
+      setToast(`Test check-in queued for ${primary?.call || "your parent"}.`);
+    } catch (error) {
+      setToast(error.message || "Could not queue a test check-in right now.");
+    }
   };
 
   const copyFamilyLink = async () => {
-    const live = linkFamily ? `${window.location.origin}${window.location.pathname}?family=${encodeURIComponent(linkFamily)}&k=${encodeURIComponent(token || "")}` : "";
+    const live = activeFamily
+      ? `${window.location.origin}${window.location.pathname}?family=${encodeURIComponent(activeFamily)}&k=${encodeURIComponent(activeToken || "")}`
+      : "";
     const value = live || `${window.location.origin}${window.location.pathname}?demo=1`;
     try {
       await copyText(value);

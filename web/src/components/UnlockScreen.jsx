@@ -15,7 +15,7 @@ import { Field, inputClass, primaryButtonClass, secondaryButtonClass } from "./u
 
 export default function UnlockScreen({
   mode = "new",
-  familyName = "The Sharma Family",
+  familyName = "The Singh Family",
   city = "Belagavi",
   message = "",
   onDemo,

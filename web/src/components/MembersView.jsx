@@ -21,6 +21,7 @@ function emptyMember() {
 function MemberModal({ open, editing, onClose, onSave }) {
   const [form, setForm] = useState(emptyMember);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   // Reset the form whenever a different member opens the sheet.
   const [lastKey, setLastKey] = useState(null);
@@ -51,7 +52,8 @@ function MemberModal({ open, editing, onClose, onSave }) {
 
   const patch = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     if (!form.name.trim() || !form.call.trim()) {
       setError("Name and what to call them are required.");
       return;
@@ -60,16 +62,24 @@ function MemberModal({ open, editing, onClose, onSave }) {
       setError("Add their current city or area so we can fetch their real-time weather.");
       return;
     }
-    onSave({
-      ...(editing || {}),
-      ...form,
-      id: editing?.id || makeId("member"),
-      name: form.name.trim(),
-      call: form.call.trim(),
-      city: form.city.trim(),
-      primary: editing?.primary || false,
-      role: "parent",
-    });
+    setSaving(true);
+    setError("");
+    try {
+      await onSave({
+        ...(editing || {}),
+        ...form,
+        id: editing?.id || makeId("member"),
+        name: form.name.trim(),
+        call: form.call.trim(),
+        city: form.city.trim(),
+        primary: editing?.primary || false,
+        role: editing?.role || "parent",
+      });
+    } catch (err) {
+      setError(err?.message || "Could not save this member right now. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -78,8 +88,8 @@ function MemberModal({ open, editing, onClose, onSave }) {
       title={editing ? `Edit ${editing.call || editing.name}` : "Add family member"}
       onClose={onClose}
       footer={
-        <button type="button" onClick={save} className={`${primaryButtonClass} w-full`}>
-          {editing ? "Update member" : "Save member"}
+        <button type="button" onClick={save} disabled={saving} className={`${primaryButtonClass} w-full disabled:opacity-60`}>
+          {saving ? "Saving…" : editing ? "Update member" : "Save member"}
         </button>
       }
     >
@@ -202,8 +212,8 @@ export default function MembersView({ members = [], onSave, onDelete }) {
     setModalOpen(true);
   };
 
-  const save = (member) => {
-    onSave(member);
+  const save = async (member) => {
+    await onSave(member);
     setModalOpen(false);
     setEditing(null);
   };
@@ -333,9 +343,9 @@ export default function MembersView({ members = [], onSave, onDelete }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          onDelete?.(member.id);
-                          setDeleteId(null);
+                        onClick={async () => {
+                          const ok = await onDelete?.(member.id);
+                          if (ok !== false) setDeleteId(null);
                         }}
                         className="min-h-[44px] rounded-control bg-red px-md font-label text-label-md text-on-red"
                       >

@@ -92,12 +92,69 @@ export function reminderSummary(member) {
   return `${formatClock(reminders[0].time)} +${reminders.length - 1} more`;
 }
 
+export function settingsFromApi(raw) {
+  if (!raw) return null;
+  return {
+    theme: raw.theme ?? "teal",
+    childLanguage: raw.child_language ?? raw.childLanguage ?? "English",
+    parentLanguage: raw.parent_language ?? raw.parentLanguage ?? "Hindi",
+    paused: Boolean(raw.paused),
+    checkinTime: raw.checkin_time ?? raw.checkinTime ?? "07:30",
+    scheduleDays: raw.schedule_days ?? raw.scheduleDays ?? "Every day",
+  };
+}
+
+export function settingsToApi(patch) {
+  const out = {};
+  if ("theme" in patch) out.theme = patch.theme;
+  if ("childLanguage" in patch) out.child_language = patch.childLanguage;
+  if ("parentLanguage" in patch) out.parent_language = patch.parentLanguage;
+  if ("paused" in patch) out.paused = Boolean(patch.paused);
+  if ("checkinTime" in patch) out.checkin_time = patch.checkinTime;
+  if ("scheduleDays" in patch) out.schedule_days = patch.scheduleDays;
+  return out;
+}
+
+export function memberFromApi(member, index = 0, parent = {}) {
+  if (!member || typeof member !== "object") return null;
+  const id = member.id || member.parent_id || (index === 0 ? "primary" : `member_${index + 1}`);
+  const reminders = normalizeReminders({
+    reminders: member.reminders,
+    time: member.time || "07:30",
+    days: member.days || "Every day",
+  });
+  return normalizeMember({
+    ...member,
+    id,
+    name: member.name || member.call || "Parent",
+    call: member.call || member.name || "Parent",
+    phone: member.phone || "",
+    tg: member.tg || "",
+    tgChatId: member.tg_chat_id ?? member.tgChatId ?? null,
+    reminders,
+    time: member.time || reminders[0]?.time || "07:30",
+    days: member.days || reminders[0]?.days || "Every day",
+    desc: member.desc || "",
+    parentAddon: member.parentAddon || "",
+    childAddon: member.childAddon || "",
+    role: member.role || "parent",
+    primary: Boolean(member.primary) || index === 0,
+    city: member.city || parent.city || "",
+    lat: member.lat ?? null,
+    lon: member.lon ?? null,
+    language: member.language || "",
+    paused: Boolean(member.paused),
+  });
+}
+
 export function defaultFamilyStore() {
   return {
     onboarded: false,
     started: false,
+    familyId: "",
+    dashToken: "",
     welcomeName: "Divyanshi",
-    familyName: "The Sharma Family",
+    familyName: "The Singh Family",
     childNote: "Remember to drink warm water before your morning walk.",
     members: [],
     membersSeeded: false,
@@ -165,28 +222,7 @@ export function storedTheme() {
 export function buildMembersFromDashboard(data, source) {
   const parent = data?.parent || {};
   if (Array.isArray(data?.members) && data.members.length > 0) {
-    return data.members
-      .map((member, index) => ({
-        id: member.id || (index === 0 ? "primary" : `member_${index + 1}`),
-        name: member.name || member.call || "Parent",
-        call: member.call || member.name || "Parent",
-        phone: member.phone || "",
-        tg: member.tg || "",
-        reminders: normalizeReminders({
-          reminders: member.reminders,
-          time: member.time || "07:30",
-          days: member.days || "Every day",
-        }),
-        time: member.time || "07:30",
-        days: member.days || "Every day",
-        desc: member.desc || "",
-        parentAddon: member.parentAddon || "",
-        childAddon: member.childAddon || "",
-        role: "parent",
-        primary: Boolean(member.primary) || index === 0,
-        city: member.city || parent.city || "",
-      }))
-      .map(normalizeMember);
+    return data.members.map((member, index) => memberFromApi(member, index, parent));
   }
 
   const call = parent.name || "Papa";
@@ -213,10 +249,10 @@ export function buildMembersFromDashboard(data, source) {
     primary,
     normalizeMember({
       id: "mummy",
-      name: "Sunita Sharma",
+      name: "Sunita Singh",
       call: "Mummy",
       phone: "+91 98230 67890",
-      tg: "@mummy_sharma",
+      tg: "@mummy_Singh",
       reminders: [newReminder({ label: "Morning check-in", time: "08:15", days: "Mon – Sat" })],
       time: "08:15",
       days: "Mon – Sat",

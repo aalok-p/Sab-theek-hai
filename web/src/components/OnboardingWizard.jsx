@@ -41,13 +41,13 @@ function defaultForm(store) {
   const first = store.members?.[0];
   return {
     welcomeName: store.welcomeName || "Divyanshi",
-    familyName: store.familyName || "The Sharma Family",
+    familyName: store.familyName || "The Singh Family",
     member1: {
-      name: first?.name || "Ramesh Sharma",
+      name: first?.name || "Ramesh Singh",
       call: first?.call || "Papa",
       city: first?.city || "Belagavi",
       phone: first?.phone || "+91 98230 12345",
-      tg: first?.tg || "@papa_sharma",
+      tg: first?.tg || "@papa_Singh",
       reminders: normalizeReminders(
         first || { time: "07:30", days: "Every day" }
       ),
@@ -57,11 +57,11 @@ function defaultForm(store) {
     },
     showExtra: false,
     member2: {
-      name: "Sunita Sharma",
+      name: "Sunita Singh",
       call: "Mummy",
       city: "Belagavi",
       phone: "+91 98230 67890",
-      tg: "@mummy_sharma",
+      tg: "@mummy_Singh",
       reminders: [newReminder({ label: "Morning check-in", time: "08:15", days: "Mon – Sat" })],
       desc: "Evening joint aches when cold; likes a short voice chat after breakfast.",
       parentAddon: "Likes short Hinglish prompts",
@@ -74,6 +74,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(() => loadDraft() || defaultForm(store));
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     try {
@@ -121,7 +122,8 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
     goTo(3);
   };
 
-  const finish = () => {
+  const finish = async () => {
+    if (submitting) return;
     const members = [
       normalizeMember({
         ...form.member1,
@@ -130,27 +132,36 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
         primary: true,
       }),
     ];
+    const secondId = makeId("member");
     if (form.showExtra) {
       members.push(
         normalizeMember({
           ...form.member2,
-          id: makeId("member"),
+          id: secondId,
           role: "parent",
           primary: false,
         })
       );
     }
+    setSubmitting(true);
+    setError("");
     try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // Ignore storage cleanup failures.
+      await onComplete({
+        welcomeName: form.welcomeName.trim() || "Divyanshi",
+        familyName: form.familyName.trim() || `The ${form.member1.call || "Family"} Family`,
+        members,
+        primary: members[0],
+      });
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore storage cleanup failures.
+      }
+    } catch (err) {
+      setError(err?.message || "Could not save your family right now. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-    onComplete({
-      welcomeName: form.welcomeName.trim() || "Divyanshi",
-      familyName: form.familyName.trim() || `The ${form.member1.call || "Family"} Family`,
-      members,
-      primary: members[0],
-    });
   };
 
   const stepLabels = ["", "Add members", "Other members", "Ready"];
@@ -225,7 +236,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                     className={inputClass}
                     value={form.familyName}
                     onChange={(event) => patch("familyName", event.target.value)}
-                    placeholder="e.g., The Sharma Family"
+                    placeholder="e.g., The Singh Family"
                   />
                 </Field>
               </div>
@@ -236,7 +247,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                     className={inputClass}
                     value={form.member1.name}
                     onChange={(event) => patchMember("member1", "name", event.target.value)}
-                    placeholder="Ramesh Sharma"
+                    placeholder="Ramesh Singh"
                     autoComplete="name"
                   />
                 </Field>
@@ -266,7 +277,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                     className={inputClass}
                     value={form.member1.tg}
                     onChange={(event) => patchMember("member1", "tg", event.target.value)}
-                    placeholder="@papa_sharma"
+                    placeholder="@papa_Singh"
                   />
                 </Field>
               </div>
@@ -406,7 +417,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                       className={inputClass}
                       value={form.member2.name}
                       onChange={(event) => patchMember("member2", "name", event.target.value)}
-                      placeholder="e.g., Sunita Sharma"
+                      placeholder="e.g., Sunita Singh"
                     />
                   </Field>
                   <Field label="What to call them">
@@ -434,7 +445,7 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                       className={inputClass}
                       value={form.member2.tg}
                       onChange={(event) => patchMember("member2", "tg", event.target.value)}
-                      placeholder="@mummy_sharma"
+                      placeholder="@mummy_Singh"
                     />
                   </Field>
                 </div>
@@ -565,9 +576,9 @@ export default function OnboardingWizard({ store, onBack, onComplete }) {
                 </p>
               </div>
 
-              <button type="button" onClick={finish} className={`${primaryButtonClass} w-full`}>
+              <button type="button" onClick={finish} disabled={submitting} className={`${primaryButtonClass} w-full disabled:opacity-60`}>
                 <Sparkles className="h-5 w-5" aria-hidden="true" />
-                Open home dashboard
+                {submitting ? "Saving your family…" : "Open home dashboard"}
               </button>
             </Card>
           </section>
