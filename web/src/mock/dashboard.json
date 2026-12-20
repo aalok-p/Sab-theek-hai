@@ -198,6 +198,11 @@
   ],
   "alerts": [
     {
+      "ts": "2026-12-19T08:05:00+05:30",
+      "level": "amber",
+      "text": "Dizziness was hinted at and the morning tablet was missed. A calm call today would help."
+    },
+    {
       "ts": "2026-12-12T18:40:00+05:30",
       "level": "red",
       "text": "Alert: Papa mentioned chest pain and breathlessness. Please call now. If you cannot reach him, call 112 or 108.",
