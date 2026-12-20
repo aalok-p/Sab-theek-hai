@@ -71,7 +71,14 @@ npm start
 
 Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to the deployed HTTP API base URL
 (see the `ApiUrl` stack output), for example
-`https://your-api-id.execute-api.ap-south-1.amazonaws.com`.
+`https://your-api-id.execute-api.ap-south-1.amazonaws.com`. Leave it empty to
+use the built-in local preview data.
+
+Child accounts sign in with Google; parent accounts join with invite codes.
+For real Google sign-in, set the Android OAuth client ID in
+`EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`, set the same ID (or a comma-separated
+list) in the `GoogleClientIds` backend parameter, and use a development or
+release build. Preview mode simulates child sign-in in Expo Go.
 
 The app uses Expo SDK 58 and `expo-audio` for voice notes. It is Android-first.
 The backend keeps the existing SAM stack and DynamoDB tables, adds an

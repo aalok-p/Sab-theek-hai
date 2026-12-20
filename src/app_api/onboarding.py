@@ -5,6 +5,7 @@ import secrets
 import uuid
 
 from src.common import db, i18n, timeutil, weather
+from src.app_api import google_auth
 from src.app_api.common import json_response, parse_body, query_params, require_child
 
 DEFAULT_SETTINGS = {
@@ -219,24 +220,32 @@ def day_view(row: dict) -> dict:
     }
 
 
-def handle_create_child(body: dict):
-    name = clean_text(body.get("name"), 80)
-    phone = clean_text(body.get("phone"), 30)
-    if not name:
-        return json_response(400, {"error": "name is required"})
-    family_id = f"fam_{uuid.uuid4().hex[:10]}"
-    token = secrets.token_urlsafe(24)
+def new_family_record(
+    family_id: str,
+    token: str,
+    name: str,
+    phone: str = "",
+    email: str = "",
+    picture: str = "",
+    family_name: str = "",
+) -> dict:
     family = {
         "family_id": family_id,
-        "family_name": clean_text(body.get("family_name"), 80) or f"{name}'s family",
+        "family_name": family_name or f"{name}'s family",
         "welcome_name": name,
         "child_name": name,
         "child_phone": phone,
+        "child_email": email,
+        "child_picture": picture,
         "dash_token": token,
         "settings": DEFAULT_SETTINGS,
         "created_at": timeutil.iso_utc(),
     }
-    contact = {
+    return family
+
+
+def new_child_contact(family_id: str, name: str, phone: str, token: str) -> dict:
+    return {
         "family_id": family_id,
         "contact_id": "child_1",
         "role": "child",
@@ -248,6 +257,42 @@ def handle_create_child(body: dict):
         "opted_in": True,
         "dash_token": token,
     }
+
+
+def child_view(family: dict) -> dict:
+    return {
+        "name": family.get("child_name") or family.get("welcome_name") or "",
+        "phone": family.get("child_phone") or "",
+        "email": family.get("child_email") or "",
+    }
+
+
+def child_session_payload(family: dict, created: bool = False) -> dict:
+    child = child_view(family)
+    return {
+        "family_id": family.get("family_id"),
+        "child_token": family.get("dash_token"),
+        "child": child,
+        "created": created,
+        "needs_profile": not bool(child["phone"]),
+    }
+
+
+def handle_create_child(body: dict):
+    name = clean_text(body.get("name"), 80)
+    phone = clean_text(body.get("phone"), 30)
+    if not name:
+        return json_response(400, {"error": "name is required"})
+    family_id = f"fam_{uuid.uuid4().hex[:10]}"
+    token = secrets.token_urlsafe(24)
+    family = new_family_record(
+        family_id,
+        token,
+        name,
+        phone=phone,
+        family_name=clean_text(body.get("family_name"), 80),
+    )
+    contact = new_child_contact(family_id, name, phone, token)
     db.put_family(family)
     db.put_contact(contact)
     return json_response(
@@ -258,6 +303,90 @@ def handle_create_child(body: dict):
             "child": {"name": name, "phone": phone},
         },
     )
+
+
+def handle_google_auth(body: dict):
+    token = str(body.get("id_token") or body.get("credential") or "").strip()
+    if not token:
+        return json_response(400, {"error": "id_token is required"})
+    allowed = google_auth.allowed_client_ids()
+    if not allowed:
+        return json_response(503, {"error": "Google sign-in is not configured."})
+    try:
+        claims = google_auth.verify_google_id_token(token, allowed)
+    except google_auth.GoogleUnavailableError:
+        return json_response(503, {"error": "Google sign-in is temporarily unavailable. Please try again."})
+    except google_auth.GoogleAuthError:
+        return json_response(401, {"error": "Google sign-in could not be verified. Please try again."})
+    subject = str(claims["sub"]).strip()
+    email = clean_text(claims.get("email"), 160)
+    name = clean_text(claims.get("name") or claims.get("given_name"), 80) or "Child"
+    picture = clean_text(claims.get("picture"), 500)
+    existing = db.get_child_auth(subject)
+    if existing:
+        family = db.get_family(str(existing.get("family_id") or ""))
+        if family:
+            return json_response(200, child_session_payload(family, created=False))
+        db.delete_child_auth(subject)
+    family_id = f"fam_{uuid.uuid4().hex[:10]}"
+    token = secrets.token_urlsafe(24)
+    family = new_family_record(family_id, token, name, email=email, picture=picture)
+    if not db.claim_child_auth(subject, family_id, email):
+        existing = db.get_child_auth(subject)
+        family = db.get_family(str((existing or {}).get("family_id") or "")) if existing else None
+        if not family:
+            return json_response(409, {"error": "Sign-in is already in progress. Please try again."})
+        return json_response(200, child_session_payload(family, created=False))
+    try:
+        db.put_family(family)
+        db.put_contact(new_child_contact(family_id, name, "", token))
+    except Exception:
+        db.delete_child_auth(subject)
+        raise
+    return json_response(201, child_session_payload(family, created=True))
+
+
+def handle_update_child(event: dict, body: dict):
+    family, family_id, error = require_child(event, body)
+    if error:
+        return error
+    updates = {}
+    if "name" in body:
+        name = clean_text(body.get("name"), 80)
+        if not name:
+            return json_response(400, {"error": "name is required"})
+        updates["child_name"] = name
+        updates["welcome_name"] = name
+    if "phone" in body:
+        phone = clean_text(body.get("phone"), 30)
+        if not phone:
+            return json_response(400, {"error": "phone is required"})
+        updates["child_phone"] = phone
+    if not updates:
+        return json_response(400, {"error": "no fields to update"})
+    db.update_family(family_id, updates)
+    updated = {**family, **updates}
+    contacts = db.list_contacts(family_id)
+    child_contact = next((item for item in contacts if item.get("role") == "child"), None)
+    if child_contact:
+        db.put_contact(
+            {
+                **child_contact,
+                "name": updated.get("child_name") or "",
+                "phone": updated.get("child_phone") or "",
+                "contact": updated.get("child_phone") or "",
+            }
+        )
+    else:
+        db.put_contact(
+            new_child_contact(
+                family_id,
+                updated.get("child_name") or "",
+                updated.get("child_phone") or "",
+                updated.get("dash_token") or "",
+            )
+        )
+    return json_response(200, child_session_payload(updated, created=False))
 
 
 def handle_add_parent(event: dict, body: dict):
@@ -408,6 +537,7 @@ def handle_child_dashboard(event: dict, body: dict):
             "child": {
                 "name": family.get("child_name") or family.get("welcome_name") or "",
                 "phone": family.get("child_phone") or "",
+                "email": family.get("child_email") or "",
             },
             "parents": member_payloads,
             "contacts": contacts,

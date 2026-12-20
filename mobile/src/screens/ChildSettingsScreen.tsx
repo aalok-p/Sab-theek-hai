@@ -51,6 +51,18 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
             <Text style={styles.muted}>Family ID: {session.familyId}</Text>
           </View>
         </View>
+        <View style={styles.googleBox}>
+          <View style={styles.gBadge}>
+            <Text style={styles.gText}>G</Text>
+          </View>
+          <View style={styles.grow}>
+            <Text style={styles.googleLabel}>Signed in with Google</Text>
+            <Text style={styles.googleEmail}>{session.email || 'Google account linked'}</Text>
+          </View>
+        </View>
+        <Text style={styles.muted}>
+          Your parents and chats are saved to this Google account. Sign in on any phone to restore them.
+        </Text>
       </Card>
 
       <Text style={styles.section}>Parents</Text>
@@ -94,8 +106,10 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
       ))}
 
       <Button title="Add another parent" onPress={onAddParent} />
-      <Button title="Switch profile" onPress={onLogout} variant="secondary" />
-      <Subtitle>Each parent is separate. Reminders and chat for one parent never change the other.</Subtitle>
+      <Button title="Sign out of this device" onPress={onLogout} variant="secondary" />
+      <Subtitle>
+        Signing out only clears this phone. Your family comes back when you sign in with Google again.
+      </Subtitle>
     </Screen>
   );
 }
@@ -103,6 +117,30 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
 const styles = StyleSheet.create({
   pageTitle: { fontSize: 32, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  googleBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.tealSoft,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#C6E4DC',
+  },
+  gBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#C6E4DC',
+  },
+  gText: { fontSize: 16, fontWeight: '900', color: colors.tealDark },
+  googleLabel: { fontSize: 11, fontWeight: '800', color: colors.tealDark, letterSpacing: 0.4, textTransform: 'uppercase' },
+  googleEmail: { fontSize: 14.5, fontWeight: '700', color: colors.ink, marginTop: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1 },
   name: { fontSize: 19, fontWeight: '800', color: colors.ink },

@@ -59,6 +59,8 @@ type PreviewState = {
   familyId: string;
   childName: string;
   childPhone: string;
+  childEmail: string;
+  googleSignedIn: boolean;
   parents: MockParent[];
   alerts: Alert[];
   chats: Record<string, ChatMessage[]>;
@@ -69,6 +71,8 @@ const state: PreviewState = {
   familyId: 'fam_preview',
   childName: 'Priya',
   childPhone: '9876543210',
+  childEmail: 'priya@example.com',
+  googleSignedIn: false,
   parents: [],
   alerts: [],
   chats: {},
@@ -298,19 +302,69 @@ function remindersWithStatus(parent: MockParent) {
 
 export const previewMode = true;
 
-export async function createChild(name: string, phone: string) {
+function childPayload() {
+  return {
+    family_id: state.familyId,
+    child_token: 'preview-child-token',
+    child: {
+      name: state.childName,
+      phone: state.childPhone,
+      email: state.childEmail,
+    },
+  };
+}
+
+export async function signInChild(_idToken: string) {
+  if (state.googleSignedIn) {
+    return {
+      ...childPayload(),
+      created: false,
+      needs_profile: !state.childPhone,
+    };
+  }
   state.familyId = `fam_preview_${Date.now().toString(36)}`;
-  state.childName = name;
-  state.childPhone = phone;
+  state.childName = 'Priya Sharma';
+  state.childEmail = 'priya@example.com';
+  state.childPhone = '';
   state.parents = [];
   state.alerts = [];
   state.chats = {};
   state.counter = 1;
+  state.googleSignedIn = true;
   return {
-    family_id: state.familyId,
-    child_token: 'preview-child-token',
-    child: { name, phone },
+    ...childPayload(),
+    created: true,
+    needs_profile: true,
   };
+}
+
+export async function updateChildProfile(session: any, input: any) {
+  if ('name' in input) {
+    state.childName = String(input.name || '').trim() || state.childName;
+  }
+  if ('phone' in input) {
+    state.childPhone = String(input.phone || '').trim();
+  }
+  return {
+    ...childPayload(),
+    family_id: session.familyId || state.familyId,
+    child_token: session.token || 'preview-child-token',
+    created: false,
+    needs_profile: !state.childPhone,
+  };
+}
+
+export async function createChild(name: string, phone: string) {
+  state.familyId = `fam_preview_${Date.now().toString(36)}`;
+  state.childName = name;
+  state.childPhone = phone;
+  state.childEmail = 'priya@example.com';
+  state.googleSignedIn = true;
+  state.parents = [];
+  state.alerts = [];
+  state.chats = {};
+  state.counter = 1;
+  return childPayload();
 }
 
 export async function addParent(session: any, input: any) {
@@ -336,6 +390,7 @@ export async function childDashboard(session: any) {
     child: {
       name: state.childName || session.name,
       phone: state.childPhone || session.phone,
+      email: state.childEmail || session.email || '',
     },
     parents: parents.map(parentView),
     contacts: [

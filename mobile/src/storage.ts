@@ -6,6 +6,7 @@ export type ChildSession = {
   token: string;
   name: string;
   phone: string;
+  email?: string;
 };
 
 export type ParentSession = {

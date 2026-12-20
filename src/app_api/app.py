@@ -25,9 +25,15 @@ def lambda_handler(event, context):
     except (ValueError, TypeError, UnicodeDecodeError):
         return json_response(400, {"error": "bad request"})
     try:
+        if path == "/app/auth/google":
+            if method == "POST":
+                return onboarding.handle_google_auth(body)
+            return json_response(405, {"error": "method not allowed"})
         if path == "/app/child":
             if method == "POST":
                 return onboarding.handle_create_child(body)
+            if method == "PATCH":
+                return onboarding.handle_update_child(event, body)
             return json_response(405, {"error": "method not allowed"})
         if path == "/app/join":
             if method == "POST":

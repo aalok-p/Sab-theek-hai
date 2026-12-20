@@ -39,7 +39,7 @@ export function WelcomeScreen({ onChild, onParent }: { onChild: () => void; onPa
           </View>
           <View style={styles.roleBody}>
             <Text style={styles.roleTitle}>I am a child or caregiver</Text>
-            <Text style={styles.roleSub}>Set up parents, reminders and alerts</Text>
+            <Text style={styles.roleSub}>Sign in with Google to set up and manage your family</Text>
           </View>
           <Text style={styles.arrow}>›</Text>
         </Pressable>

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ChildSession, ParentSession, Session } from './src/storage';
 import { clearSession, loadSession, saveSession } from './src/storage';
+import { ChildAuthScreen } from './src/screens/ChildAuthScreen';
 import { ChildSetupScreen } from './src/screens/ChildSetupScreen';
 import { ParentJoinScreen } from './src/screens/ParentJoinScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
@@ -11,11 +12,13 @@ import { ChildApp } from './src/screens/ChildApp';
 import { ParentApp } from './src/screens/ParentApp';
 import { colors } from './src/theme';
 
-type Mode = 'welcome' | 'child' | 'parent';
+type Mode = 'welcome' | 'child-auth' | 'child-profile' | 'parent';
 
 function inviteCodeFromUrl(url: string | null | undefined) {
   if (!url) return '';
-  const match = url.match(/[?&]code=([^&]+)/i);
+  if (/oauthredirect|\+expo-auth-session/i.test(url)) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\/join(?:[/?#]|$)/i.test(url)) return '';
+  const match = url.match(/[?&]code=([^&#]+)/i);
   return match ? decodeURIComponent(match[1]) : '';
 }
 
@@ -24,6 +27,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [mode, setMode] = useState<Mode>('welcome');
   const [initialCode, setInitialCode] = useState('');
+  const [pendingChild, setPendingChild] = useState<ChildSession | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -55,8 +59,19 @@ export default function App() {
 
   async function logout() {
     setSession(null);
+    setPendingChild(null);
     await clearSession();
     setMode('welcome');
+  }
+
+  function handleChildSignedIn(next: ChildSession, needsProfile: boolean) {
+    if (needsProfile) {
+      setPendingChild(next);
+      setMode('child-profile');
+      return;
+    }
+    setPendingChild(null);
+    persist(next);
   }
 
   if (!ready) {
@@ -72,11 +87,25 @@ export default function App() {
     content = <ChildApp session={session as ChildSession} onLogout={logout} />;
   } else if (session?.role === 'parent') {
     content = <ParentApp session={session as ParentSession} onLogout={logout} />;
-  } else if (mode === 'child') {
+  } else if (mode === 'child-auth') {
+    content = (
+      <ChildAuthScreen
+        onBack={() => setMode('welcome')}
+        onSignedIn={handleChildSignedIn}
+      />
+    );
+  } else if (mode === 'child-profile' && pendingChild) {
     content = (
       <ChildSetupScreen
-        onBack={() => setMode('welcome')}
-        onCreated={(next) => persist(next)}
+        session={pendingChild}
+        onBack={() => {
+          setPendingChild(null);
+          setMode('child-auth');
+        }}
+        onCreated={(next) => {
+          setPendingChild(null);
+          persist(next);
+        }}
       />
     );
   } else if (mode === 'parent') {
@@ -91,7 +120,7 @@ export default function App() {
       />
     );
   } else {
-    content = <WelcomeScreen onChild={() => setMode('child')} onParent={() => setMode('parent')} />;
+    content = <WelcomeScreen onChild={() => setMode('child-auth')} onParent={() => setMode('parent')} />;
   }
 
   return (

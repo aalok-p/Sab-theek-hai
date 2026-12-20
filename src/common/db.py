@@ -22,6 +22,8 @@ from typing import Any
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
+from src.common import timeutil
+
 logger = logging.getLogger(__name__)
 
 _resource = None
@@ -67,6 +69,10 @@ def app_chat_table():
 
 def families_table():
     return _table("TABLE_FAMILIES")
+
+
+def child_auth_table():
+    return _table("TABLE_CHILD_AUTH")
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +366,33 @@ def update_family(family_id: str, updates: dict) -> None:
         ExpressionAttributeNames=names,
         ExpressionAttributeValues=values,
     )
+
+
+def get_child_auth(google_sub: str) -> dict | None:
+    response = child_auth_table().get_item(Key={"google_sub": google_sub})
+    item = response.get("Item")
+    return from_dynamo(item) if item else None
+
+
+def claim_child_auth(google_sub: str, family_id: str, email: str = "") -> bool:
+    item = {
+        "google_sub": google_sub,
+        "family_id": family_id,
+        "email": email,
+        "created_at": timeutil.iso_utc(),
+    }
+    try:
+        child_auth_table().put_item(
+            Item=to_dynamo(item),
+            ConditionExpression="attribute_not_exists(google_sub)",
+        )
+        return True
+    except child_auth_table().meta.client.exceptions.ConditionalCheckFailedException:
+        return False
+
+
+def delete_child_auth(google_sub: str) -> None:
+    child_auth_table().delete_item(Key={"google_sub": google_sub})
 
 
 def delete_parent(parent_id: str) -> None:

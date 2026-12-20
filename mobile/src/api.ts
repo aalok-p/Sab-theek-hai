@@ -62,6 +62,23 @@ export function createChild(name: string, phone: string) {
   });
 }
 
+export function signInChild(idToken: string) {
+  if (PREVIEW) return preview.signInChild(idToken);
+  return request<any>('/app/auth/google', {
+    method: 'POST',
+    body: { id_token: idToken },
+  });
+}
+
+export function updateChildProfile(session: ChildSession, input: { name?: string; phone?: string }) {
+  if (PREVIEW) return preview.updateChildProfile(session, input);
+  return request<any>('/app/child', {
+    method: 'PATCH',
+    headers: childHeaders(session),
+    body: { family_id: session.familyId, ...input },
+  });
+}
+
 export type ParentInput = {
   name: string;
   call: string;

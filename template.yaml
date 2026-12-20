@@ -70,6 +70,10 @@ Parameters:
     Type: String
     Default: ffmpeg
     Description: ffmpeg binary path; add an FFmpeg Lambda layer or keep the MP3 fallback.
+  GoogleClientIds:
+    Type: String
+    Default: ""
+    Description: Comma-separated Google OAuth client IDs accepted as ID token audiences.
 
 Conditions:
   DemoFast: !Equals [!Ref DemoSpeed, "60"]
@@ -183,6 +187,16 @@ Resources:
         - {AttributeName: parent_id, KeyType: HASH}
         - {AttributeName: sk, KeyType: RANGE}
       TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  ChildAuthTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: google_sub, AttributeType: S}
+      KeySchema:
+        - {AttributeName: google_sub, KeyType: HASH}
 
   # -------------------------------------------------------------------------
   # SQS reply-queue + DLQ (visibility 150s, one retry)
@@ -588,6 +602,8 @@ Resources:
           TABLE_ALERTS: !Ref AlertsTable
           TABLE_UPDATES: !Ref UpdatesTable
           TABLE_APP_CHAT: !Ref AppChatTable
+          TABLE_CHILD_AUTH: !Ref ChildAuthTable
+          GOOGLE_CLIENT_IDS: !Ref GoogleClientIds
           SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
           SARVAM_STT_MODEL: !Ref SarvamSttModel
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
@@ -602,6 +618,7 @@ Resources:
         - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref UpdatesTable}
         - DynamoDBCrudPolicy: {TableName: !Ref AppChatTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ChildAuthTable}
         - Statement:
             - Effect: Allow
               Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
@@ -612,12 +629,30 @@ Resources:
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BedrockModelIdParam}"
       Events:
+        AppAuthGooglePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/auth/google
+            Method: POST
+        AppAuthGoogleOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/auth/google
+            Method: OPTIONS
         AppChildPost:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Path: /app/child
             Method: POST
+        AppChildPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child
+            Method: PATCH
         AppChildOptions:
           Type: HttpApi
           Properties:
