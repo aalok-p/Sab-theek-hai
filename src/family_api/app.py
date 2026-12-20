@@ -393,6 +393,47 @@ def handle_delete_member(event, body):
         db.update_parent(remaining[0]["parent_id"], {"primary": True})
     return json_response(200, {"deleted": member_id})
 
+def handle_ack_alert(event, body):
+    family_id = family_from_request(event, body)
+    if not authorised(family_id, request_token(event, body)):
+        return json_response(403, {"error": "forbidden"})
+    params = query_params(event)
+    alert_id = body.get("alert_id") or params.get("alert_id")
+    if not alert_id:
+        return json_response(400, {"error": "alert_id is required"})
+    by = body.get("by") or body.get("acked_by") or "child"
+    if not notify.ack(family_id, alert_id, by=by):
+        return json_response(404, {"error": "alert not found"})
+    return json_response(200, {"acked": True, "family_id": family_id, "alert_id": alert_id, "by": by})
+
+def handle_patch_settings(event, body):
+    family_id = family_from_request(event, body)
+    if not authorised(family_id, request_token(event, body)):
+        return json_response(403, {"error": "forbidden"})
+    family = db.get_family(family_id)
+    if not family:
+        return json_response(404, {"error": "family not found"})
+    patch = body.get("settings") if isinstance(body.get("settings"), dict) else body
+    settings = normalize_settings(patch, base=family.get("settings") or {})
+    updates = {"settings": settings}
+    if "family_name" in body or "familyName" in body:
+        updates["family_name"] = body.get("family_name") or body.get("familyName")
+    if "welcome_name" in body or "welcomeName" in body:
+        updates["welcome_name"] = body.get("welcome_name") or body.get("welcomeName")
+    db.update_family(family_id, updates)
+    if "paused" in patch:
+        for parent in db.parents_for_family(family_id):
+            db.update_parent(parent["parent_id"], {"paused": bool(patch["paused"])})
+    return json_response(
+        200,
+        {
+            "family_id": family_id,
+            "family_name": updates.get("family_name", family.get("family_name")),
+            "welcome_name": updates.get("welcome_name", family.get("welcome_name")),
+            "settings": settings,
+        },
+    )
+
 
 def lambda_handler(event, context):
     event = event if isinstance(event, dict) else {}
@@ -407,6 +448,14 @@ def lambda_handler(event, context):
         return json_response(400, {"error": "bad request"})
 
     try:
+        if path.endswith("/alerts/ack"):
+            if method != "POST":
+                return json_response(405, {"error": "method not allowed"})
+            return handle_ack_alert(event, body)
+        if path.endswith("/settings"):
+            if method != "PATCH":
+                return json_response(405, {"error": "method not allowed"})
+            return handle_patch_settings(event, body)
         if path.endswith("/members"):
             if method == "POST":
                 return handle_post_member(event, body)
