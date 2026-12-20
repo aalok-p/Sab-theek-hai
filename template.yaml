@@ -257,57 +257,6 @@ Resources:
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
 
   # -------------------------------------------------------------------------
-  # webhook: secret check, dedupe, commands, onboarding, SQS send, ack
-  # -------------------------------------------------------------------------
-  WebhookFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub "sth-webhook-${AWS::StackName}"
-      CodeUri: .
-      Handler: src.webhook.app.lambda_handler
-      Timeout: 30
-      Environment:
-        Variables:
-          TABLE_PARENTS: !Ref ParentsTable
-          TABLE_CONTACTS: !Ref ContactsTable
-          TABLE_ALERTS: !Ref AlertsTable
-          TABLE_UPDATES: !Ref UpdatesTable
-          TG_TOKEN_PARAM: !Ref TelegramTokenParam
-          TG_SECRET_PARAM: !Ref TelegramSecretParam
-          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
-          SARVAM_MODEL: !Ref SarvamModel
-          SARVAM_SPEAKER: !Ref SarvamSpeaker
-          REPLY_QUEUE_URL: !Ref ReplyQueue
-          SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
-          DEMO_FAMILY_ID: fam1
-          DASHBOARD_URL: !Ref DashboardUrl
-      Policies:
-        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
-        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
-        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
-        - DynamoDBCrudPolicy: {TableName: !Ref UpdatesTable}
-        - Statement:
-            - Effect: Allow
-              Action: [sqs:SendMessage]
-              Resource: !GetAtt ReplyQueue.Arn
-            - Effect: Allow
-              Action: [lambda:InvokeFunction]
-              Resource: !GetAtt SendCheckinFunction.Arn
-            - Effect: Allow
-              Action: [ssm:GetParameter]
-              Resource:
-                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
-                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramSecretParam}"
-                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
-      Events:
-        TelegramWebhook:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Path: /telegram
-            Method: POST
-
-  # -------------------------------------------------------------------------
   # process_reply: SQS -> Sarvam STT -> analyze -> evaluate -> notify -> row
   # -------------------------------------------------------------------------
   ProcessReplyFunction:
@@ -887,23 +836,6 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
-  WebhookErrorsAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub "${AWS::StackName}-webhook-errors"
-      AlarmDescription: Webhook Lambda is returning errors.
-      Namespace: AWS/Lambda
-      MetricName: Errors
-      Dimensions:
-        - {Name: FunctionName, Value: !Ref WebhookFunction}
-      Statistic: Sum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 1
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      AlarmActions: [!Ref AlertTopic]
-
   ProcessReplyErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -1008,11 +940,8 @@ Resources:
 
 Outputs:
   ApiUrl:
-    Description: HTTP API base URL (use this for set_webhook.sh and VITE_API_URL)
+    Description: HTTP API base URL (use this for the mobile app EXPO_PUBLIC_API_URL)
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
-  WebhookUrl:
-    Description: Telegram webhook URL
-    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telegram"
   DashboardEndpoint:
     Description: Dashboard JSON endpoint (append ?family=fam1&k=<token>)
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/dashboard"
