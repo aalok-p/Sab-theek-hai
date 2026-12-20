@@ -2,9 +2,10 @@ import base64
 import json
 import logging
 import os
+import re
 import uuid
 
-from src.common import db, notify, scheduler, timeutil
+from src.common import db, i18n, notify, scheduler, telegram, timeutil
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -38,6 +39,7 @@ MEMBER_TEXT_FIELDS = {
     "phone": "phone",
     "tg": "tg",
     "tg_chat_id": "tg_chat_id",
+    "tgChatId": "tg_chat_id",
     "city": "city",
     "language": "language",
     "tz": "tz",
@@ -161,11 +163,24 @@ def normalize_settings(raw, base=None):
             merged[target] = value
     return merged
 
+def chat_id_from_telegram(value):
+    text = str(value or "").strip()
+    if not text or not re.fullmatch(r"-?\d+", text):
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
 def build_parent(family_id, item, primary, parent_id=None):
     reminders = normalize_reminders(item)
     first = reminders[0]
     call = item.get("call") or item.get("display_name") or item.get("name") or "Parent"
     name = item.get("name") or call
+    tg = item.get("tg") or ""
+    tg_chat_id = item.get("tg_chat_id")
+    if tg_chat_id in (None, "") and tg:
+        tg_chat_id = chat_id_from_telegram(tg)
     return {
         "parent_id": parent_id or f"p_{uuid.uuid4().hex[:8]}",
         "family_id": family_id,
@@ -173,8 +188,8 @@ def build_parent(family_id, item, primary, parent_id=None):
         "name": name,
         "call": call,
         "phone": item.get("phone") or "",
-        "tg": item.get("tg") or "",
-        "tg_chat_id": item.get("tg_chat_id"),
+        "tg": tg,
+        "tg_chat_id": tg_chat_id,
         "city": item.get("city") or "",
         "lat": item.get("lat"),
         "lon": item.get("lon"),
@@ -251,6 +266,10 @@ def member_updates(body):
     for source, target in MEMBER_TEXT_FIELDS.items():
         if source in body:
             updates[target] = body[source]
+    if "tg" in body and not body.get("tg_chat_id") and not body.get("tgChatId"):
+        parsed_chat_id = chat_id_from_telegram(body.get("tg"))
+        if parsed_chat_id is not None:
+            updates["tg_chat_id"] = parsed_chat_id
     for field in ("lat", "lon", "meds", "invite_code", "consent_at", "primary"):
         if field in body:
             updates[field] = body[field]
@@ -268,6 +287,27 @@ def sync_schedule(parent):
         scheduler.sync_parent_schedule(parent)
     except Exception:
         logger.exception("could not sync schedule for %s", parent.get("parent_id"))
+
+def send_parent_greeting(parent):
+    """Send the first bot message if the parent already has a Telegram chat id.
+
+    Telegram bots cannot initiate a chat with an @username, so parents without
+    a numeric chat id still need to tap their invite link first.
+    """
+    chat_id = parent.get("tg_chat_id")
+    if chat_id in (None, "") or parent.get("welcome_sent_at"):
+        return False
+    script = f"{i18n.render_welcome(parent)} {i18n.render_consent_question(parent)}"
+    try:
+        telegram.send_message(chat_id, script)
+    except Exception:
+        logger.exception("could not send greeting to parent=%s chat_id=%s", parent.get("parent_id"), chat_id)
+        return False
+    try:
+        db.update_parent(parent["parent_id"], {"welcome_sent_at": timeutil.iso_utc()})
+    except Exception:
+        logger.exception("could not mark greeting sent for %s", parent.get("parent_id"))
+    return True
 
 def remove_schedule(parent_id):
     try:
@@ -299,11 +339,14 @@ def handle_create_family(body):
         return json_response(400, {"error": "at least one member is required"})
     db.put_family(family)
     created = []
+    greetings_sent = 0
     for index, item in enumerate(members_input):
         parent_id = item.get("id") or item.get("member_id") or item.get("parent_id")
         parent = build_parent(family_id, item, primary=(index == 0), parent_id=parent_id)
         db.put_parent(parent)
         sync_schedule(parent)
+        if send_parent_greeting(parent):
+            greetings_sent += 1
         created.append(member_view(parent, index))
     child = body.get("child") or {}
     contact = {
@@ -325,6 +368,7 @@ def handle_create_family(body):
             "dash_token": dash_token,
             "members": created,
             "contacts": [contact_view(contact)],
+            "greetings_sent": greetings_sent,
         },
     )
 
@@ -358,7 +402,8 @@ def handle_post_member(event, body):
     parent = build_parent(family_id, body, primary=primary, parent_id=parent_id)
     db.put_parent(parent)
     sync_schedule(parent)
-    return json_response(201, {"member": member_view(parent, len(existing))})
+    greeting_sent = send_parent_greeting(parent)
+    return json_response(201, {"member": member_view(parent, len(existing)), "greeting_sent": greeting_sent})
 
 
 def resolve_member_id(event, body):
@@ -390,9 +435,12 @@ def handle_put_member(event, body):
     updated = {**parent, **updates}
     if updates:
         sync_schedule(updated)
+    greeting_sent = False
+    if "tg_chat_id" in updates and updates.get("tg_chat_id") != parent.get("tg_chat_id"):
+        greeting_sent = send_parent_greeting({**updated, "welcome_sent_at": None})
     parents = sorted_parents(family_id)
     index = next((i for i, item in enumerate(parents) if item.get("parent_id") == member_id), 0)
-    return json_response(200, {"member": member_view(updated, index)})
+    return json_response(200, {"member": member_view(updated, index), "greeting_sent": greeting_sent})
 
 def handle_delete_member(event, body):
     family_id = family_from_request(event, body)

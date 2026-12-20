@@ -476,6 +476,7 @@ Resources:
           TABLE_ALERTS: !Ref AlertsTable
           DEMO_FAMILY_ID: fam1
           CORS_ORIGIN: !Ref AmplifyOrigin
+          TG_TOKEN_PARAM: !Ref TelegramTokenParam
           SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
           SEND_CHECKIN_FUNCTION_ARN: !GetAtt SendCheckinFunction.Arn
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
@@ -503,6 +504,10 @@ Resources:
               Condition:
                 StringEquals:
                   iam:PassedToService: scheduler.amazonaws.com
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
       Events:
         FamilyPost:
           Type: HttpApi
