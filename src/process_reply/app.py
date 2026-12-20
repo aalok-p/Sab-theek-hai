@@ -32,6 +32,7 @@ from src.common import (
     telegram,
     timeutil,
     transcribe,
+    weather,
 )
 from src.common.models import CheckIn, Evaluation, Extraction
 
@@ -187,6 +188,11 @@ def handle_transcript(
         weather=existing.get("weather"),
     )
 
+    extraction.one_line_summary = weather.summary_with_weather(
+        extraction.one_line_summary,
+        existing.get("weather"),
+    )
+
     # Red goes out before anything slow (including the DB write).
     if evaluation.level == "red":
         alert_text = build_alert_text(parent, extraction, evaluation)
@@ -251,7 +257,6 @@ def transcribe_voice_payload(payload: dict) -> str:
         payload["parent_id"],
         payload.get("date") or today_ist(),
         payload.get("message_id") or "voice",
-        media_format=payload.get("media_format") or "ogg",
     )
 
 

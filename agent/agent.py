@@ -467,17 +467,25 @@ def _followup(symptoms: list[Symptom], meds: str, missed: list[str]) -> dict:
 
 def _summary_line(labels: list[str], meds: str, mood: str, hinted: bool) -> str:
     parts: list[str] = []
-    if labels:
-        parts.append("Mentioned " + ", ".join(labels))
-        if hinted:
-            parts.append("said it was nothing")
-    if meds == "no":
+    if meds == "yes":
+        parts.append("took medicine")
+    elif meds == "partial":
+        parts.append("took medicine partly")
+    elif meds == "no":
         parts.append("did not take medicine")
-    if mood in ("low", "anxious"):
-        parts.append(f"mood {mood}")
+    if mood == "low":
+        parts.append("mood low")
+    elif mood == "anxious":
+        parts.append("mood anxious")
+    elif mood == "irritable":
+        parts.append("mood irritable")
+    if labels:
+        parts.append("mentioned " + ", ".join(labels))
+    if hinted:
+        parts.append("said it was nothing")
     if not parts:
-        return "Said he is fine."
-    text = "; ".join(parts) + "."
+        return "Said they are fine."
+    text = ", ".join(parts) + "."
     return (text[0].upper() + text[1:])[:120]
 
 

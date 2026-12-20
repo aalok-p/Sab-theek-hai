@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 
-from src.common import db
+from src.common import db, weather
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -52,6 +52,8 @@ def _authorised(family_id: str, token: str | None) -> bool:
 
 def _day(row: dict) -> dict:
     extraction = row.get("extraction") or {}
+    summary = extraction.get("one_line_summary") or _fallback_summary(extraction, row)
+    summary = weather.summary_with_weather(summary, row.get("weather"))
     return {
         "date": row.get("date"),
         "status": row.get("status", "sent"),
@@ -67,10 +69,37 @@ def _day(row: dict) -> dict:
         ],
         "meds_taken": extraction.get("meds_taken", "not_mentioned"),
         "evidence": row.get("evidence", []),
-        "summary": extraction.get("one_line_summary", ""),
+        "summary": summary,
         "weather": row.get("weather") or {},
         "seeded": bool(row.get("seeded")),
     }
+
+
+def _fallback_summary(extraction: dict, row: dict) -> str:
+    if row.get("status") != "replied" and not extraction:
+        return ""
+    parts: list[str] = []
+    meds = extraction.get("meds_taken")
+    if meds == "yes":
+        parts.append("took medicine")
+    elif meds == "partial":
+        parts.append("took medicine partly")
+    elif meds == "no":
+        parts.append("did not take medicine")
+    mood = extraction.get("mood")
+    if mood in ("low", "anxious", "irritable"):
+        parts.append(f"mood {mood}")
+    symptoms = [
+        str(item.get("kind") or "").replace("_", " ")
+        for item in extraction.get("symptoms", [])
+        if item.get("kind")
+    ]
+    if symptoms:
+        parts.append("mentioned " + ", ".join(symptoms))
+    if not parts:
+        return ""
+    text = ", ".join(parts) + "."
+    return text[0].upper() + text[1:]
 
 
 def build_payload(family_id: str) -> dict:

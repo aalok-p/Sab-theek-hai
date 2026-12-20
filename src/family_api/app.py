@@ -46,6 +46,7 @@ MEMBER_TEXT_FIELDS = {
     "parentAddon": "parent_addon",
     "child_addon": "child_addon",
     "childAddon": "child_addon",
+    "role": "role",
 }
 
 def cors_headers():
@@ -189,7 +190,7 @@ def build_parent(family_id, item, primary, parent_id=None):
         "consent_at": item.get("consent_at"),
         "paused": bool(item.get("paused", False)),
         "primary": bool(primary),
-        "role": "parent",
+        "role": item.get("role") or "parent",
     }
 
 def member_view(parent, index):
@@ -207,6 +208,8 @@ def member_view(parent, index):
         "name": parent.get("name") or parent.get("display_name") or "Parent",
         "call": parent.get("display_name") or parent.get("call") or parent.get("name") or "Parent",
         "city": parent.get("city") or "",
+        "lat": parent.get("lat"),
+        "lon": parent.get("lon"),
         "phone": parent.get("phone") or "",
         "tg": parent.get("tg") or "",
         "tg_chat_id": parent.get("tg_chat_id"),
@@ -216,7 +219,7 @@ def member_view(parent, index):
         "desc": parent.get("desc") or "",
         "parentAddon": parent.get("parent_addon") or "",
         "childAddon": parent.get("child_addon") or "",
-        "role": "parent",
+        "role": parent.get("role") or "parent",
         "primary": bool(parent.get("primary")) or index == 0,
         "paused": bool(parent.get("paused")),
         "consent_at": parent.get("consent_at"),
