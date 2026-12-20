@@ -7,6 +7,56 @@ import urllib.parse
 import urllib.request
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
+_CITY_COORDS = {
+    "belagavi": (15.8497, 74.4977),
+    "belgaum": (15.8497, 74.4977),
+    "bengaluru": (12.9716, 77.5946),
+    "bangalore": (12.9716, 77.5946),
+    "mumbai": (19.0760, 72.8777),
+    "delhi": (28.6139, 77.2090),
+    "new delhi": (28.6139, 77.2090),
+    "pune": (18.5204, 73.8567),
+    "hyderabad": (17.3850, 78.4867),
+    "chennai": (13.0827, 80.2707),
+    "kolkata": (22.5726, 88.3639),
+    "ahmedabad": (23.0225, 72.5714),
+    "jaipur": (26.9124, 75.7873),
+    "lucknow": (26.8467, 80.9462),
+    "kanpur": (26.4499, 80.3319),
+    "nagpur": (21.1458, 79.0882),
+    "indore": (22.7196, 75.8577),
+    "bhopal": (23.2599, 77.4126),
+    "patna": (25.5941, 85.1376),
+    "mysuru": (12.2958, 76.6394),
+    "mysore": (12.2958, 76.6394),
+    "hubballi": (15.3647, 75.1240),
+    "mangaluru": (12.9141, 74.8560),
+}
+
+
+def geocode_city(city: str, timeout: int = 8) -> tuple[float, float] | None:
+    name = " ".join(str(city or "").split())
+    if not name:
+        return None
+    known = _CITY_COORDS.get(name.lower())
+    if known:
+        return known
+    query = urllib.parse.urlencode({"name": name, "count": 1, "language": "en", "format": "json"})
+    try:
+        with urllib.request.urlopen(f"{GEOCODE_URL}?{query}", timeout=timeout) as response:
+            payload = json.loads(response.read().decode())
+    except Exception:
+        return None
+    results = payload.get("results") or []
+    if not results:
+        return None
+    first = results[0]
+    try:
+        return float(first["latitude"]), float(first["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 _FOG_CODES = {45, 48}
 _RAIN_CODES = {51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82}

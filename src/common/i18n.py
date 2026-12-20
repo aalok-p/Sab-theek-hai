@@ -16,6 +16,33 @@ from typing import Any, Iterable
 
 DEFAULT_LANGUAGE = "hi-IN"
 
+LANGUAGE_ALIASES = {
+    "hindi": "hi-IN",
+    "hi": "hi-IN",
+    "hi-in": "hi-IN",
+    "hinglish": "hi-IN",
+    "english": "en-IN",
+    "en": "en-IN",
+    "en-in": "en-IN",
+    "kannada": "kn-IN",
+    "kn": "kn-IN",
+    "kn-in": "kn-IN",
+}
+
+
+def language_code(value: str | None, default: str = DEFAULT_LANGUAGE) -> str:
+    key = str(value or "").strip().lower()
+    return LANGUAGE_ALIASES.get(key, default)
+
+
+def language_name(value: str | None) -> str:
+    code = language_code(value)
+    if code == "en-IN":
+        return "English"
+    if code == "kn-IN":
+        return "Kannada"
+    return "Hindi"
+
 # Four weekday-rotated openers and sign-offs: enough that it never sounds like
 # a recording, small enough to keep the message under 20 seconds.
 _OPENERS = [
@@ -72,6 +99,10 @@ def _is_english(language: str | None) -> bool:
     return str(language or "").lower().startswith("en")
 
 
+def _is_kannada(language: str | None) -> bool:
+    return str(language or "").lower().startswith("kn")
+
+
 def _temp(weather: dict[str, Any]) -> float | None:
     for key in ("temp_c", "temp_min_c"):
         value = weather.get(key)
@@ -101,6 +132,28 @@ def render_checkin(
     fog = bool(weather.get("fog")) or "fog" in str(weather.get("summary", "")).lower() or "kohra" in str(
         weather.get("summary", "")).lower()
     meds = parent.get("meds") or []
+
+    if _is_kannada(language):
+        fog_line = " ಇವತ್ತು ಮಂಜು ಇದೆ, ನಿಧಾನವಾಗಿ ನಡೆಯಿರಿ." if fog else ""
+        if temp is not None and temp < 12:
+            cold_line = " ಬೆಚ್ಚಗಿನ ಬಟ್ಟೆ ಹಾಕಿಕೊಳ್ಳಿ ಮತ್ತು ತಲೆ ಮುಚ್ಚಿಕೊಳ್ಳಿ."
+            angithi_line = " ಕೋಣೆಯಲ್ಲಿ ಅಂಗೀಠಿ ಹಚ್ಚಿದ್ದರೆ ಕಿಟಕಿ ಸ್ವಲ್ಪ ತೆರೆದಿಡಿ."
+        elif temp is not None and temp < 18:
+            cold_line = " ಹಗುರವಾದ ಸ್ವೆಟರ್ ಹಾಕಿಕೊಳ್ಳಿ."
+            angithi_line = ""
+        else:
+            cold_line = ""
+            angithi_line = ""
+        medicine_question = (
+            "ಬೆಳಗಿನ ಮಾತ್ರೆ ತೆಗೆದುಕೊಂಡಿರಾ?"
+            if meds
+            else "ಮಾತ್ರೆ ಸಮಯಕ್ಕೆ ತೆಗೆದುಕೊಂಡಿರಾ?"
+        )
+        return (
+            f"ಶುಭೋದಯ, {name}. ಇವತ್ತು {city} ನಲ್ಲಿ {temp_txt} ಡಿಗ್ರಿ ಇದೆ.{fog_line}{cold_line} "
+            f"{medicine_question} ತಲೆಸುತ್ತು ಅಥವಾ ಉಸಿರಾಟದಲ್ಲಿ ತೊಂದರೆ ಇದೆಯಾ? "
+            f"ಒಂದು ಸಣ್ಣ ವಾಯ್ಸ್ ನೋಟ್ ಕಳುಹಿಸಿ.{angithi_line} ಜಾಗ್ರತೆ ವಹಿಸಿ."
+        )
 
     if _is_english(language):
         fog_line = " It is foggy, so walk slowly this morning." if fog else ""
@@ -145,6 +198,11 @@ def render_checkin(
 
 def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> str:
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_kannada(language):
+        return (
+            f"ನಮಸ್ಕಾರ {name}. ನಾನು ನಿಮ್ಮ ಕುಟುಂಬದ ಆರೋಗ್ಯ ಸಹಾಯಕ. ಪ್ರತಿದಿನ ಬೆಳಿಗ್ಗೆ ನಿಮ್ಮ ಸ್ಥಿತಿ ಕೇಳುತ್ತೇನೆ. "
+            "ಧ್ವನಿ ಸಂದೇಶದಲ್ಲಿ ಉತ್ತರಿಸಿ."
+        )
     if _is_english(language):
         return (
             f"Namaste {name}. I am your family check-in bot. I will ask how you are every morning. "
@@ -157,12 +215,16 @@ def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> 
 
 
 def render_ack(language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_kannada(language):
+        return "ಕೇಳಿಸಿಕೊಂಡೆ, ಧನ್ಯವಾದಗಳು."
     if _is_english(language):
         return "Got it, thank you."
     return "Sun liya, dhanyavaad."
 
 
 def render_unclear(language: str = DEFAULT_LANGUAGE) -> str:
+    if _is_kannada(language):
+        return "ದಯವಿಟ್ಟು ಇನ್ನೊಮ್ಮೆ ಸ್ವಲ್ಪ ಸ್ಪಷ್ಟವಾಗಿ ಹೇಳಿ."
     if _is_english(language):
         return "Please say that again a little more clearly."
     return "Thoda saaf bolkar dobara bhejiye."
@@ -260,6 +322,11 @@ _FOLLOWUPS_EN = {
 def render_red_parent(parent: dict[str, Any], child_word: str = "bete", language: str = DEFAULT_LANGUAGE) -> str:
     """Fixed red text to the parent. No model, no medicine advice."""
     name = parent.get("display_name") or parent.get("name") or "Papa"
+    if _is_kannada(language):
+        return (
+            f"{name}, ನಿಮ್ಮ ಮನೆಯವರಿಗೆ ತಿಳಿಸಿದ್ದೇನೆ. "
+            "ತುಂಬಾ ಆರೋಗ್ಯ ಸರಿ ಇಲ್ಲದಿದ್ದರೆ ಈಗಲೇ 112 ಅಥವಾ 108 ಗೆ ಕರೆ ಮಾಡಿ."
+        )
     if _is_english(language):
         return (
             f"{name}, I have informed your family. "
