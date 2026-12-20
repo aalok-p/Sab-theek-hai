@@ -113,9 +113,6 @@ def family_from_request(event, body):
     )
 
 def authorised(family_id, token):
-    expected = os.environ.get("DASHBOARD_TOKEN")
-    if expected and token == expected:
-        return True
     if not token:
         return False
     try:

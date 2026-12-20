@@ -37,9 +37,6 @@ def _response(status: int, body: dict) -> dict:
 
 
 def _authorised(family_id: str, token: str | None) -> bool:
-    expected = os.environ.get("DASHBOARD_TOKEN")
-    if expected and token == expected:
-        return True
     if not token:
         return False
     try:
