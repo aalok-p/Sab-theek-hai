@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { childDashboard } from '../api';
 import type { ChildSession } from '../storage';
@@ -60,6 +60,7 @@ export function ChildApp({ session, onLogout }: { session: ChildSession; onLogou
   if (loading) {
     return (
       <SafeAreaView style={styles.loading}>
+        <ActivityIndicator color={colors.teal} size="large" />
         <Text style={styles.loadingText}>Loading family dashboard...</Text>
       </SafeAreaView>
     );
@@ -70,6 +71,7 @@ export function ChildApp({ session, onLogout }: { session: ChildSession; onLogou
       <View style={styles.body}>
         {tab === 'home' ? (
           <ChildHomeScreen
+            session={session}
             dashboard={dashboard}
             activeParentId={activeParentId}
             onSelectParent={setActiveParentId}
@@ -106,11 +108,17 @@ export function ChildApp({ session, onLogout }: { session: ChildSession; onLogou
             ['remind', 'Remind'],
             ['settings', 'Settings'],
           ] as [Tab, string][]
-        ).map(([key, label]) => (
-          <Pressable key={key} onPress={() => setTab(key)} style={styles.tab}>
-            <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>{label}</Text>
-          </Pressable>
-        ))}
+        ).map(([key, label]) => {
+          const active = tab === key;
+          return (
+            <Pressable key={key} onPress={() => setTab(key)} style={styles.tab}>
+              <View style={[styles.tabPill, active && styles.tabPillActive]}>
+                <View style={[styles.tabDot, active && styles.tabDotActive]} />
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
       </SafeAreaView>
     </View>
   );
@@ -119,15 +127,21 @@ export function ChildApp({ session, onLogout }: { session: ChildSession; onLogou
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
-  loadingText: { fontSize: 18, color: colors.muted },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.background },
+  loadingText: { fontSize: 15, color: colors.muted, fontWeight: '600' },
   tabs: {
     flexDirection: 'row',
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
+    paddingHorizontal: 8,
+    paddingTop: 8,
   },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
-  tabText: { fontSize: 16, color: colors.muted, fontWeight: '700' },
-  tabTextActive: { color: colors.teal },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 6 },
+  tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999 },
+  tabPillActive: { backgroundColor: colors.tealSoft },
+  tabDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#C9C1B5' },
+  tabDotActive: { backgroundColor: colors.teal },
+  tabText: { fontSize: 14, color: colors.muted, fontWeight: '800' },
+  tabTextActive: { color: colors.tealDark },
 });

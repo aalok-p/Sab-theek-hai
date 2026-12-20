@@ -1,17 +1,21 @@
 export const colors = {
-  background: '#f7f4ee',
-  card: '#ffffff',
-  ink: '#1f2933',
-  muted: '#5f6b7a',
-  border: '#ddd5c7',
-  teal: '#0f766e',
-  tealSoft: '#d9f2ef',
-  amber: '#b45309',
-  amberSoft: '#fef3c7',
-  red: '#b91c1c',
-  redSoft: '#fee2e2',
-  green: '#15803d',
-  greenSoft: '#dcfce7',
+  background: '#F7F2E8',
+  surface: '#FFFDF9',
+  card: '#FFFFFF',
+  ink: '#1B2621',
+  inkSoft: '#3F4F47',
+  muted: '#7A8881',
+  border: '#E8DFD1',
+  teal: '#156B5B',
+  tealDark: '#0C4A3F',
+  tealSoft: '#E1F2ED',
+  amber: '#B45A0B',
+  amberSoft: '#FDF0D8',
+  red: '#B42318',
+  redSoft: '#FDECEA',
+  green: '#18794E',
+  greenSoft: '#E5F4EB',
+  white: '#FFFFFF',
 };
 
 export function levelColor(level?: string) {
@@ -24,6 +28,16 @@ export function levelBackground(level?: string) {
   if (level === 'red') return colors.redSoft;
   if (level === 'amber') return colors.amberSoft;
   return colors.greenSoft;
+}
+
+export function initials(value?: string) {
+  const parts = String(value || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 export const languages = [

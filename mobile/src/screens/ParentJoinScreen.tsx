@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { joinParent, previewMode } from '../api';
-import { Button, ErrorText, Field, Screen, Subtitle, Title } from '../components/ui';
+import { Button, Card, ErrorText, Eyebrow, Field, Screen, Subtitle, Title } from '../components/ui';
 import type { ParentSession } from '../storage';
+import { colors } from '../theme';
 
 export function ParentJoinScreen({
   initialCode,
@@ -41,18 +43,39 @@ export function ParentJoinScreen({
 
   return (
     <Screen>
-      <Title>Join your family</Title>
-      <Subtitle>Enter the invite code your child shared with you.</Subtitle>
-      <Field
-        label="Invite code"
-        value={code}
-        onChangeText={setCode}
-        placeholder={previewMode ? 'Any code works in preview' : 'e.g. A1B2C3'}
-        autoCapitalize="characters"
-      />
+      <View style={styles.header}>
+        <View style={styles.mark}>
+          <Text style={styles.markText}>स</Text>
+        </View>
+        <View style={styles.grow}>
+          <Eyebrow>Parent access</Eyebrow>
+          <Title>Join your family</Title>
+        </View>
+      </View>
+      <Subtitle>Enter the invite code your child shared with you. It opens your own private dashboard.</Subtitle>
+      <Card>
+        <Field
+          label="Invite code"
+          value={code}
+          onChangeText={setCode}
+          placeholder={previewMode ? 'Any code works in preview' : 'e.g. A1B2C3'}
+          autoCapitalize="characters"
+          style={styles.codeInput}
+        />
+        {previewMode ? <Text style={styles.hint}>Preview mode: use any code to open a sample parent dashboard.</Text> : null}
+      </Card>
       <ErrorText>{error}</ErrorText>
       <Button title="Open my dashboard" onPress={submit} loading={loading} />
       <Button title="Back" onPress={onBack} variant="secondary" />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  grow: { flex: 1 },
+  mark: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center' },
+  markText: { color: '#fff', fontSize: 24, fontWeight: '900' },
+  codeInput: { letterSpacing: 2, fontWeight: '800', fontSize: 20 },
+  hint: { fontSize: 12.5, color: colors.muted, lineHeight: 18 },
+});

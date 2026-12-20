@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, ErrorText, Field, Screen, Subtitle, Title } from '../components/ui';
+import { StyleSheet, Text } from 'react-native';
+import { Button, Card, ErrorText, Eyebrow, Field, Screen, Subtitle, Title } from '../components/ui';
 import { createChild } from '../api';
 import type { ChildSession } from '../storage';
 
@@ -44,19 +45,27 @@ export function ChildSetupScreen({
 
   return (
     <Screen>
+      <Eyebrow>Step 1 of 2</Eyebrow>
       <Title>Your details</Title>
-      <Subtitle>You can add your parents next.</Subtitle>
-      <Field label="Your name" value={name} onChangeText={setName} placeholder="e.g. Priya" />
-      <Field
-        label="Your phone number"
-        value={phone}
-        onChangeText={setPhone}
-        placeholder="e.g. 9876543210"
-        keyboardType="phone-pad"
-      />
+      <Subtitle>This helps your parents know who is checking in on them. You can add parents next.</Subtitle>
+      <Card>
+        <Field label="Your name" value={name} onChangeText={setName} placeholder="e.g. Priya" />
+        <Field
+          label="Your phone number"
+          value={phone}
+          onChangeText={setPhone}
+          placeholder="e.g. 9876543210"
+          keyboardType="phone-pad"
+        />
+        <Text style={styles.hint}>Used only when a parent presses the emergency button.</Text>
+      </Card>
       <ErrorText>{error}</ErrorText>
       <Button title="Continue" onPress={submit} loading={loading} />
       <Button title="Back" onPress={onBack} variant="secondary" />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  hint: { fontSize: 13, color: '#7A8881', lineHeight: 19, marginTop: 2 },
+});

@@ -72,9 +72,14 @@ export function VoiceButton({ onAudio, disabled, label }: Props) {
 const styles = StyleSheet.create({
   button: {
     backgroundColor: colors.teal,
-    borderRadius: 14,
+    borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 18,
+    shadowColor: colors.tealDark,
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 54,

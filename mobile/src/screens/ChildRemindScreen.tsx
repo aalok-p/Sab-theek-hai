@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getChildChat, postChildChat } from '../api';
+import { Avatar, ErrorText, Eyebrow } from '../components/ui';
 import { VoiceButton } from '../components/VoiceButton';
-import { ErrorText } from '../components/ui';
 import type { ChildSession } from '../storage';
 import { colors } from '../theme';
 
@@ -91,24 +91,32 @@ export function ChildRemindScreen({
     }
   }
 
+  const prompts = [
+    `Remind ${parentCall} to take BP medicine at 8:00 am`,
+    `How is ${parentCall} doing?`,
+  ];
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
+          <Eyebrow>Family assistant</Eyebrow>
           <Text style={styles.title}>Remind {parentCall}</Text>
           {parents.length > 1 ? (
             <View style={styles.chips}>
-              {parents.map((item: any) => (
-                <Pressable
-                  key={item.parent_id}
-                  onPress={() => onSelectParent(item.parent_id)}
-                  style={[styles.chip, item.parent_id === parentId && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, item.parent_id === parentId && styles.chipTextActive]}>
-                    {item.call}
-                  </Text>
-                </Pressable>
-              ))}
+              {parents.map((item: any) => {
+                const selected = item.parent_id === parentId;
+                return (
+                  <Pressable
+                    key={item.parent_id}
+                    onPress={() => onSelectParent(item.parent_id)}
+                    style={[styles.chip, selected && styles.chipActive]}
+                  >
+                    <Avatar label={item.call} size={24} />
+                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>{item.call}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           ) : null}
         </View>
@@ -119,7 +127,7 @@ export function ChildRemindScreen({
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
         >
           <Text style={styles.hint}>
-            Try: "remind {parentCall} to take BP medicine at 8:00 am" or ask "how is {parentCall} doing?"
+            Add a reminder for {parentCall}, or ask how they are doing. Voice notes are summarized, not stored.
           </Text>
           {loading ? <Text style={styles.muted}>Loading...</Text> : null}
           {messages.map((message) => (
@@ -131,7 +139,7 @@ export function ChildRemindScreen({
                 message.level === 'red' && styles.redBubble,
               ]}
             >
-              {message.kind === 'reminder' ? <Text style={styles.reminderTag}>Reminder added</Text> : null}
+              {message.kind === 'reminder' ? <Text style={styles.reminderTag}>REMINDER ADDED</Text> : null}
               <Text style={message.role === 'child' ? styles.childText : styles.agentText}>
                 {message.text}
               </Text>
@@ -139,6 +147,13 @@ export function ChildRemindScreen({
           ))}
         </ScrollView>
         <View style={styles.composer}>
+          <View style={styles.promptRow}>
+            {prompts.map((prompt) => (
+              <Pressable key={prompt} onPress={() => setText(prompt)} style={styles.prompt}>
+                <Text style={styles.promptText} numberOfLines={1}>{prompt}</Text>
+              </Pressable>
+            ))}
+          </View>
           <ErrorText>{error}</ErrorText>
           <View style={styles.inputRow}>
             <TextInput
@@ -146,10 +161,14 @@ export function ChildRemindScreen({
               value={text}
               onChangeText={setText}
               placeholder={`Message about ${parentCall}`}
-              placeholderTextColor="#8a94a0"
+              placeholderTextColor="#98A29C"
               editable={!sending}
             />
-            <Pressable onPress={sendText} disabled={sending || !text.trim()} style={[styles.send, (sending || !text.trim()) && styles.disabled]}>
+            <Pressable
+              onPress={sendText}
+              disabled={sending || !text.trim()}
+              style={[styles.send, (sending || !text.trim()) && styles.disabled]}
+            >
               <Text style={styles.sendText}>Send</Text>
             </Pressable>
           </View>
@@ -162,38 +181,64 @@ export function ChildRemindScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 18, paddingTop: 8, gap: 8 },
-  title: { fontSize: 24, fontWeight: '800', color: colors.ink },
-  chips: { flexDirection: 'row', gap: 8 },
-  chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  header: { paddingHorizontal: 20, paddingTop: 12, gap: 6 },
+  title: { fontSize: 26, fontWeight: '900', color: colors.ink, letterSpacing: -0.5 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    paddingRight: 12,
+    paddingLeft: 5,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
   chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
-  chipText: { color: colors.ink, fontWeight: '700' },
+  chipText: { color: colors.inkSoft, fontWeight: '800', fontSize: 13 },
   chipTextActive: { color: '#fff' },
   messages: { flex: 1 },
-  messagesContent: { padding: 18, gap: 10 },
-  hint: { fontSize: 14, color: colors.muted, lineHeight: 20, textAlign: 'center' },
+  messagesContent: { padding: 20, gap: 10 },
+  hint: { fontSize: 13.5, color: colors.muted, lineHeight: 20, textAlign: 'center' },
   muted: { color: colors.muted, textAlign: 'center' },
-  bubble: { maxWidth: '86%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: colors.border },
+  bubble: {
+    maxWidth: '86%',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#6B5B45',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
   childBubble: { alignSelf: 'flex-end', backgroundColor: colors.teal, borderColor: colors.teal },
-  agentBubble: { alignSelf: 'flex-start', backgroundColor: '#fff' },
-  redBubble: { backgroundColor: colors.redSoft, borderColor: colors.red },
-  childText: { color: '#fff', fontSize: 16, lineHeight: 22 },
-  agentText: { color: colors.ink, fontSize: 16, lineHeight: 22 },
-  reminderTag: { fontSize: 12, fontWeight: '800', color: colors.green, marginBottom: 3 },
-  composer: { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: '#fff' },
+  agentBubble: { alignSelf: 'flex-start', backgroundColor: colors.white },
+  redBubble: { backgroundColor: colors.redSoft, borderColor: '#F2B8B3' },
+  childText: { color: '#fff', fontSize: 15.5, lineHeight: 22 },
+  agentText: { color: colors.ink, fontSize: 15.5, lineHeight: 22 },
+  reminderTag: { fontSize: 10.5, fontWeight: '900', color: colors.green, letterSpacing: 0.7, marginBottom: 4 },
+  composer: { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.white },
+  promptRow: { flexDirection: 'row', gap: 8 },
+  prompt: { flex: 1, backgroundColor: colors.tealSoft, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
+  promptText: { fontSize: 12, fontWeight: '700', color: colors.tealDark },
   inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   input: {
     flex: 1,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: 16,
     color: colors.ink,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
   },
-  send: { backgroundColor: colors.teal, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13 },
-  sendText: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  disabled: { opacity: 0.5 },
+  send: { backgroundColor: colors.teal, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
+  sendText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  disabled: { opacity: 0.45 },
 });

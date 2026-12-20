@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 import { updateParent } from '../api';
-import { Button, Card, Chip, ErrorText, Screen, Subtitle, Title } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorText, Eyebrow, Screen, Subtitle } from '../components/ui';
 import type { ChildSession } from '../storage';
 import { colors, languages } from '../theme';
 
@@ -38,32 +38,42 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
 
   return (
     <Screen>
-      <Title>Settings</Title>
+      <Eyebrow>Your account</Eyebrow>
+      <Text style={styles.pageTitle}>Settings</Text>
       <ErrorText>{error}</ErrorText>
+
       <Card>
-        <Text style={styles.name}>{session.name}</Text>
-        <Text style={styles.muted}>{session.phone}</Text>
-        <Text style={styles.muted}>Family ID: {session.familyId}</Text>
+        <View style={styles.profileRow}>
+          <Avatar label={session.name} size={56} />
+          <View style={styles.grow}>
+            <Text style={styles.name}>{session.name}</Text>
+            <Text style={styles.muted}>{session.phone}</Text>
+            <Text style={styles.muted}>Family ID: {session.familyId}</Text>
+          </View>
+        </View>
       </Card>
 
       <Text style={styles.section}>Parents</Text>
       {(dashboard?.parents || []).map((parent: any) => (
         <Card key={parent.parent_id}>
           <View style={styles.row}>
+            <Avatar label={parent.call} size={44} />
             <View style={styles.grow}>
               <Text style={styles.name}>{parent.call}</Text>
               <Text style={styles.muted}>
                 {parent.name} · {parent.city || 'No city'}
               </Text>
             </View>
-            <Text style={styles.joined}>{parent.joined ? 'Joined' : 'Not joined'}</Text>
+            <View style={[styles.joinedPill, parent.joined ? styles.joinedPillOn : styles.joinedPillOff]}>
+              <Text style={[styles.joined, { color: parent.joined ? colors.green : colors.amber }]}>
+                {parent.joined ? 'Joined' : 'Invite sent'}
+              </Text>
+            </View>
           </View>
           {parent.conditions?.length ? (
             <Text style={styles.muted}>Conditions: {parent.conditions.join(', ')}</Text>
           ) : null}
-          <Text style={styles.muted}>
-            Invite code: {parent.invite_code}
-          </Text>
+          <Text style={styles.codeLine}>Invite code · {parent.invite_code}</Text>
           <Text style={styles.label}>Message language</Text>
           <View style={styles.chips}>
             {languages.map((item) => (
@@ -91,12 +101,18 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pageTitle: { fontSize: 32, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1 },
-  name: { fontSize: 20, fontWeight: '800', color: colors.ink },
-  muted: { fontSize: 15, color: colors.muted, lineHeight: 21 },
-  section: { fontSize: 18, fontWeight: '800', color: colors.ink, marginTop: 4 },
-  label: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 4 },
+  name: { fontSize: 19, fontWeight: '800', color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted, lineHeight: 20 },
+  section: { fontSize: 13, fontWeight: '800', color: colors.teal, letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 4 },
+  label: { fontSize: 13, fontWeight: '800', color: colors.inkSoft, marginTop: 4 },
+  codeLine: { fontSize: 13, fontWeight: '700', color: colors.tealDark, letterSpacing: 0.4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  joined: { fontSize: 13, fontWeight: '700', color: colors.teal },
+  joinedPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  joinedPillOn: { backgroundColor: colors.greenSoft },
+  joinedPillOff: { backgroundColor: colors.amberSoft },
+  joined: { fontSize: 11.5, fontWeight: '800' },
 });
