@@ -160,6 +160,16 @@ Resources:
         - {AttributeName: update_id, KeyType: HASH}
       TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
 
+  FamiliesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: family_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: family_id, KeyType: HASH}
+
   # -------------------------------------------------------------------------
   # S3 audio bucket: 1-day lifecycle backstop, nothing public
   # -------------------------------------------------------------------------
@@ -487,6 +497,116 @@ Resources:
             Method: OPTIONS
 
   # -------------------------------------------------------------------------
+  # family_api: family + members + alerts ack + settings + test check-in
+  # -------------------------------------------------------------------------
+  FamilyApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sth-family-api-${AWS::StackName}"
+      CodeUri: .
+      Handler: src.family_api.app.lambda_handler
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_FAMILIES: !Ref FamiliesTable
+          TABLE_PARENTS: !Ref ParentsTable
+          TABLE_CONTACTS: !Ref ContactsTable
+          TABLE_ALERTS: !Ref AlertsTable
+          DEMO_FAMILY_ID: fam1
+          DASHBOARD_TOKEN: !Ref DashboardToken
+          CORS_ORIGIN: !Ref AmplifyOrigin
+          SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
+        - Statement:
+            - Effect: Allow
+              Action: [lambda:InvokeFunction]
+              Resource: !GetAtt SendCheckinFunction.Arn
+      Events:
+        FamilyPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /family
+            Method: POST
+        FamilyGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /family
+            Method: GET
+        FamilyOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /family
+            Method: OPTIONS
+        MembersPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /members
+            Method: POST
+        MembersPut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /members
+            Method: PUT
+        MembersDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /members
+            Method: DELETE
+        MembersOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /members
+            Method: OPTIONS
+        AlertsAckPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /alerts/ack
+            Method: POST
+        AlertsAckOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /alerts/ack
+            Method: OPTIONS
+        SettingsPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /settings
+            Method: PATCH
+        SettingsOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /settings
+            Method: OPTIONS
+        CheckinTestPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /checkin/test
+            Method: POST
+        CheckinTestOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /checkin/test
+            Method: OPTIONS
+
+  # -------------------------------------------------------------------------
   # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper
   # -------------------------------------------------------------------------
   SthScheduleGroup:
@@ -679,6 +799,23 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
+  FamilyApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-family-api-errors"
+      AlarmDescription: family_api Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref FamilyApiFunction}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
 Outputs:
   ApiUrl:
     Description: HTTP API base URL (use this for set_webhook.sh and VITE_API_URL)
@@ -689,6 +826,9 @@ Outputs:
   DashboardEndpoint:
     Description: Dashboard JSON endpoint (append ?family=fam1&k=<token>)
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/dashboard"
+  FamilyEndpoint:
+    Description: Family API base (append ?family=fam1&k=<token>)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/family"
   SendCheckinFunctionArn:
     Description: ARN for per-parent Scheduler targets
     Value: !GetAtt SendCheckinFunction.Arn

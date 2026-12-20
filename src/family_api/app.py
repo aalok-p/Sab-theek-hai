@@ -434,6 +434,48 @@ def handle_patch_settings(event, body):
         },
     )
 
+def invoke_send_checkin(parent_id):
+    function = os.environ.get("SEND_CHECKIN_FUNCTION")
+    if not function:
+        return False
+    if os.environ.get("STH_OFFLINE", "").lower() in ("1", "true", "yes"):
+        return False
+    import boto3
+
+    boto3.client("lambda", region_name=os.environ.get("AWS_REGION")).invoke(
+        FunctionName=function,
+        InvocationType="Event",
+        Payload=json.dumps({"parent_id": parent_id}).encode("utf-8"),
+    )
+    return True
+
+def handle_checkin_test(event, body):
+    family_id = family_from_request(event, body)
+    if not authorised(family_id, request_token(event, body)):
+        return json_response(403, {"error": "forbidden"})
+    parents = sorted_parents(family_id)
+    if not parents:
+        return json_response(404, {"error": "family has no members"})
+    member_id = resolve_member_id(event, body)
+    parent = next((item for item in parents if item.get("parent_id") == member_id), None) if member_id else parents[0]
+    if not parent:
+        return json_response(404, {"error": "member not found"})
+    if parent.get("paused"):
+        return json_response(409, {"error": "check-ins are paused"})
+    try:
+        queued = invoke_send_checkin(parent["parent_id"])
+    except Exception:
+        logger.exception("could not invoke send_checkin for %s", parent["parent_id"])
+        return json_response(500, {"error": "could not queue check-in"})
+    return json_response(
+        202,
+        {
+            "queued": queued,
+            "test": True,
+            "family_id": family_id,
+            "parent_id": parent["parent_id"],
+        },
+    )
 
 def lambda_handler(event, context):
     event = event if isinstance(event, dict) else {}
@@ -452,6 +494,10 @@ def lambda_handler(event, context):
             if method != "POST":
                 return json_response(405, {"error": "method not allowed"})
             return handle_ack_alert(event, body)
+        if path.endswith("/checkin/test"):
+            if method != "POST":
+                return json_response(405, {"error": "method not allowed"})
+            return handle_checkin_test(event, body)
         if path.endswith("/settings"):
             if method != "PATCH":
                 return json_response(405, {"error": "method not allowed"})
