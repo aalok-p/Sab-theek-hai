@@ -125,10 +125,18 @@ def update_parent(parent_id: str, updates: dict) -> None:
 
 
 def parents_for_family(family_id: str) -> list[dict]:
-    response = parents_table().scan(
-        FilterExpression=Key("family_id").eq(family_id)
-    )
-    return [from_dynamo(item) for item in response.get("Items", [])]
+    items: list[dict] = []
+    kwargs: dict[str, Any] = {
+        "FilterExpression": Key("family_id").eq(family_id)
+    }
+    while True:
+        response = parents_table().scan(**kwargs)
+        items.extend(response.get("Items", []))
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            break
+        kwargs["ExclusiveStartKey"] = last
+    return [from_dynamo(item) for item in items]
 
 
 def all_parents() -> list[dict]:
@@ -222,6 +230,7 @@ def update_checkin(parent_id: str, date: str, updates: dict) -> None:
 def put_alert(alert: dict) -> None:
     item = dict(alert)
     item.setdefault("sk", f"{item['ts']}#{item['alert_id']}")
+    item.setdefault("ttl", ttl_seconds(30))
     alerts_table().put_item(Item=to_dynamo(item))
 
 
@@ -232,6 +241,25 @@ def recent_alerts(family_id: str, limit: int = 10) -> list[dict]:
         Limit=limit,
     )
     return [from_dynamo(item) for item in response.get("Items", [])]
+
+
+def alert_by_id(family_id: str, alert_id: str) -> dict | None:
+    kwargs: dict[str, Any] = {
+        "FilterExpression": Key("sk").contains(alert_id)
+    }
+    while True:
+        response = alerts_table().query(
+            KeyConditionExpression=Key("family_id").eq(family_id),
+            **kwargs,
+        )
+        for item in response.get("Items", []):
+            parsed = from_dynamo(item)
+            if parsed.get("alert_id") == alert_id:
+                return parsed
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            return None
+        kwargs["ExclusiveStartKey"] = last
 
 
 def update_alert(family_id: str, sk: str, updates: dict) -> None:

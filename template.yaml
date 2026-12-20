@@ -148,6 +148,7 @@ Resources:
       KeySchema:
         - {AttributeName: family_id, KeyType: HASH}
         - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
 
   UpdatesTable:
     Type: AWS::DynamoDB::Table

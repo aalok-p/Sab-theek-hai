@@ -70,18 +70,12 @@ def parse_ack(callback_data: str) -> tuple[str, str] | None:
 
 
 def ack(family_id: str, alert_id: str, by: str = "child", at: str | None = None) -> bool:
-    """Record the child tapping "Got it". Returns False if the alert is unknown.
-
-    The alert id is found among the family's recent alerts because the sort key
-    is ``ts#alert_id`` and callback_data only carries the id.
-    """
     try:
-        alerts = db.recent_alerts(family_id, 25)
+        match = db.alert_by_id(family_id, alert_id)
     except Exception:
-        logger.exception("could not load alerts to acknowledge %s", alert_id)
+        logger.exception("could not load alert %s", alert_id)
         return False
 
-    match = next((item for item in alerts if item.get("alert_id") == alert_id), None)
     if not match:
         return False
     if match.get("acked_by"):
@@ -268,7 +262,7 @@ def notify(
                 {
                     "family_id": family_id,
                     "alert_id": alert_id,
-                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                    "ts": _now_iso(),
                     "level": level,
                     "parent_id": (parent or {}).get("parent_id", ""),
                     "text": text,
