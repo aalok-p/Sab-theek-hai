@@ -13,7 +13,6 @@ from datetime import datetime
 
 from agent.agent import write_summary
 from src.common import db, i18n, notify, memory
-from src.common.models import ParentMemory
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -53,13 +52,12 @@ def summarize_parent(parent: dict, date: str | None = None, dry_run: bool = Fals
     days = [summary_input(row) for row in rows]
 
     parent_memory = memory.get_parent_memory(parent_id)
- 
+
     yesterday_data = summary_input(today)
     open_followup = today.get("open_followup")
-    typical_topics = parent_memory.typical_topics
+    typical_topics = parent_memory.recent_topics
     weather = today.get("weather")
     memory.update_parent_memory(parent_memory, yesterday_data, open_followup, typical_topics, weather, level, flags)
-    # Store updated memory
     memory.put_parent_memory(parent_memory, parent_id)
 
     fallback = i18n.render_summary_fallback(parent, level, flags)

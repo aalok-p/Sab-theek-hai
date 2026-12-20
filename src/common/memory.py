@@ -2,88 +2,63 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any
+
+from src.common import db
 from src.common.models import ParentMemory
+
 logger = logging.getLogger(__name__)
 
-def getParentMemory(parentId: str) -> ParentMemory:
-    from src.common.db import getParent, putParent
 
-    parent = getParent(parentId)
-    if not parent:
+def get_parent_memory(parent_id: str) -> ParentMemory:
+    parent = db.get_parent(parent_id)
+    if not parent or not parent.get("memory"):
+        return ParentMemory()
+    try:
+        data = json.loads(parent["memory"])
+        return ParentMemory.model_validate(data)
+    except Exception as exc:
+        logger.warning("Failed to parse parent memory: %s", exc)
         return ParentMemory()
 
-    memoryData = parent.get("memory")
-    if memoryData:
-        try:
-            import json
-            data = json.loads(memoryData)
-            return ParentMemory.model_validate(data)
-        except (json.JSONDecodeError, Exception) as e:
-            logger.warning(f"Failed to parse parent memory: {e}")
 
-    return ParentMemory()
-
-def putParentMemory(memory: ParentMemory, parentId: str) -> None:
-    from src.common.db import getParent, putParent
-
-    parent = getParent(parentId)
+def put_parent_memory(memory: ParentMemory, parent_id: str) -> None:
+    parent = db.get_parent(parent_id)
     if not parent:
-        logger.warning(f"Parent {parentId} not found, cannot store memory")
+        logger.warning("Parent %s not found, cannot store memory", parent_id)
         return
+    parent["memory"] = memory.model_dump_json()
+    db.put_parent(parent)
 
-    import json
-    try:
-        parent["memory"] = memory.model_dumpJson()
-        putParent(parent)
-        logger.debug(f"Stored parent memory for {parentId}")
-    except Exception as e:
-        logger.error(f"Failed to store parent memory: {e}")
 
-def updateParentMemory(
+def update_parent_memory(
     memory: ParentMemory,
-    yesterdayData: Dict[str, Any],
-    openFollowUp: str,
-    typicalTopics: List[str],
-    weather: Dict[str, Any],
+    yesterday_data: dict[str, Any],
+    open_follow_up: str,
+    typical_topics: list[str],
+    weather: dict[str, Any],
     level: str,
-    flags: List[str],
+    flags: list[str],
 ) -> None:
-    symptoms = yesterdayData.get("symptoms", [])
-    if symptoms:
-        for sym in symptoms:
-            if sym not in memory.recurringSymptoms:
-                memory.recurringSymptoms.append(sym)
+    for symptom in yesterday_data.get("symptoms", []):
+        if symptom not in memory.recurring_symptoms:
+            memory.recurring_symptoms.append(symptom)
 
-    medsTaken = yesterdayData.get("missed_meds", [])
-    if medsTaken:
-        if not memory.medicineAdherence or memory.medicineAdherence == "not_mentioned":
-            memory.medicineAdherence = "declining"
-    elif memory.medicineAdherence == "declining":
-        memory.medicineAdherence = "improving"
+    if yesterday_data.get("missed_meds"):
+        if not memory.medicine_adherence or memory.medicine_adherence == "not_mentioned":
+            memory.medicine_adherence = "declining"
+    elif memory.medicine_adherence == "declining":
+        memory.medicine_adherence = "improving"
 
-    if openFollowUp and openFollowUp != "none":
-        if openFollowUp not in memory.openQuestions:
-            memory.openQuestions.append(openFollowUp)
+    if open_follow_up and open_follow_up != "none":
+        if open_follow_up not in memory.open_questions:
+            memory.open_questions.append(open_follow_up)
 
-    if typicalTopics:
-        for topic in typicalTopics:
-            if topic not in memory.recentTopics:
-                if len(memory.recentTopics) >= 5:
-                    memory.recentTopics = memory.recentTopics[1:]
-                memory.recentTopics.append(topic)
+    for topic in typical_topics:
+        if topic not in memory.recent_topics:
+            if len(memory.recent_topics) >= 5:
+                memory.recent_topics = memory.recent_topics[1:]
+            memory.recent_topics.append(topic)
 
     if level == "red" and "red_co_risk" in flags:
-        memory.voiceNotePreference = "avoid_mornings"
-
-class ParentMemory(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    openQuestions: List[str] = Field(default_factory=list)
-    recurringSymptoms: List[str] = Field(default_factory=list)
-    medicineAdherence: str = "not_mentioned"
-    preferredLanguage: str = "hi-IN"
-    preferredTone: str = "respectful"
-    recentTopics: List[str] = Field(default_factory=list)
-    voiceNotePreference: str = "default"
+        memory.voice_note_preference = "avoid_mornings"
