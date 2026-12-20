@@ -110,17 +110,22 @@ def handle_transcript(
 ) -> dict:
     """Full post-transcript path. Returns a small dict for logs and tests."""
     stored_parent = db.get_parent(parent_id)
-    parent = stored_parent or {
-        "parent_id": parent_id,
-        "family_id": "fam1",
-        "display_name": parent_id.title(),
-        "language": "hi-IN",
-    }
+    if stored_parent is None:
+        logger.warning("unknown parent=%s date=%s message_id=%s", parent_id, date, message_id)
+        return {
+            "parent_id": parent_id,
+            "date": date,
+            "status": "unknown_parent",
+            "level": "green",
+            "flags": [],
+            "message_id": message_id,
+        }
+    parent = stored_parent
     target_chat = chat_id if chat_id not in (None, "") else parent.get("tg_chat_id")
     text = (transcript or "").strip()
 
     # No consent, no check-ins. A "haan" (typed or spoken) is the consent.
-    if stored_parent is not None and not stored_parent.get("consent_at"):
+    if not stored_parent.get("consent_at"):
         if onboarding.is_affirmative(text):
             onboarding.mark_consent(stored_parent)
             _send_text(target_chat, i18n.render_consent_ack(stored_parent))
@@ -265,6 +270,17 @@ def process_payload(payload: dict) -> dict:
     date = payload.get("date") or today_ist()
     message_id = payload.get("message_id")
     chat_id = payload.get("chat_id")
+
+    if db.get_parent(parent_id) is None:
+        logger.warning("unknown parent=%s date=%s message_id=%s", parent_id, date, message_id)
+        return {
+            "parent_id": parent_id,
+            "date": date,
+            "status": "unknown_parent",
+            "level": "green",
+            "flags": [],
+            "message_id": message_id,
+        }
 
     transcript = payload.get("transcript")
     if transcript is None and (payload.get("file_id") or payload.get("voice_file_id")):
