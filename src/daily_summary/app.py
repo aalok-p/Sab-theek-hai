@@ -42,6 +42,10 @@ def summary_input(row: dict) -> dict:
 def summarize_parent(parent: dict, date: str | None = None, dry_run: bool = False) -> dict:
     date = date or _today()
     parent_id = parent["parent_id"]
+    if parent.get("paused"):
+        return {"parent_id": parent_id, "sent": False, "reason": "paused"}
+    if not parent.get("consent_at"):
+        return {"parent_id": parent_id, "sent": False, "reason": "no consent"}
     rows = db.recent_checkins(parent_id, 7)
     if not rows:
         return {"parent_id": parent_id, "sent": False, "reason": "no history"}
@@ -70,7 +74,7 @@ def summarize_parent(parent: dict, date: str | None = None, dry_run: bool = Fals
         parent=parent,
         dry_run=dry_run,
         store_alert=False,  # a summary is not an alert
-        email=True,  # the email backup from the plan
+        email=False,  # summaries stay in the normal family channel, not the alert inbox
         buttons=False,
     )
     return {

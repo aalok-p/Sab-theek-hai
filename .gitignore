@@ -21,8 +21,11 @@ web/.env.local
 .env.*
 !.env.example
 
-# Tests (local only)
-tests/
+# Tests (local only; transcript eval fixtures are versioned)
+tests/*
+!tests/fixtures/
+tests/fixtures/*
+!tests/fixtures/transcripts.jsonl
 
 # OS
 .DS_Store

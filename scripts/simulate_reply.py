@@ -6,7 +6,7 @@
 
 Without --dry-run it runs the real post-transcript path (analyze -> rules ->
 DynamoDB -> alert) exactly as the SQS-triggered process_reply Lambda does, so
-the demo and the eval never depend on Transcribe being fast.
+the demo and the eval never depend on Sarvam STT being fast.
 """
 
 from __future__ import annotations

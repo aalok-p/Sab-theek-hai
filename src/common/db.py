@@ -34,32 +34,35 @@ def _dynamo():
     return _resource
 
 
-def _table(env_name: str, default: str):
-    return _dynamo().Table(os.environ.get(env_name, default))
+def _table(env_name: str):
+    name = os.environ.get(env_name)
+    if not name:
+        raise RuntimeError(f"{env_name} is not set; refusing to use a default table name")
+    return _dynamo().Table(name)
 
 
 def checkins_table():
-    return _table("TABLE_CHECKINS", "checkins")
+    return _table("TABLE_CHECKINS")
 
 
 def parents_table():
-    return _table("TABLE_PARENTS", "parents")
+    return _table("TABLE_PARENTS")
 
 
 def contacts_table():
-    return _table("TABLE_CONTACTS", "family_contacts")
+    return _table("TABLE_CONTACTS")
 
 
 def alerts_table():
-    return _table("TABLE_ALERTS", "alerts")
+    return _table("TABLE_ALERTS")
 
 
 def updates_table():
-    return _table("TABLE_UPDATES", "updates_seen")
+    return _table("TABLE_UPDATES")
 
 
 def families_table():
-    return _table("TABLE_FAMILIES", "families")
+    return _table("TABLE_FAMILIES")
 
 
 # ---------------------------------------------------------------------------

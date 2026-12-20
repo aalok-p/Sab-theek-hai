@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Sab Theek Hai — Telegram voice check-in bot for elderly parents.
-  Person A owns the phone-facing loop (Telegram, Sarvam, Transcribe, SQS, S3,
+  Person A owns the phone-facing loop (Telegram, Sarvam STT/TTS, SQS,
   Scheduler) and the SAM stack; it calls Person B's agent, rules, notify,
   summary and dashboard modules.
 
@@ -176,34 +176,6 @@ Resources:
         - {AttributeName: family_id, KeyType: HASH}
 
   # -------------------------------------------------------------------------
-  # S3 audio bucket: 1-day lifecycle backstop, nothing public
-  # -------------------------------------------------------------------------
-  AudioBucket:
-    Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      LifecycleConfiguration:
-        Rules:
-          - Id: DeleteAudioAfterOneDay
-            Status: Enabled
-            Prefix: audio/
-            ExpirationInDays: 1
-          - Id: DeleteTranscriptJsonAfterOneDay
-            Status: Enabled
-            Prefix: transcripts/
-            ExpirationInDays: 1
-
-  # -------------------------------------------------------------------------
   # SQS reply-queue + DLQ (visibility 150s, one retry)
   # -------------------------------------------------------------------------
   ReplyDLQ:
@@ -263,13 +235,11 @@ Resources:
           SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
           SARVAM_MODEL: !Ref SarvamModel
           SARVAM_SPEAKER: !Ref SarvamSpeaker
-          AUDIO_BUCKET: !Ref AudioBucket
           FFMPEG_BIN: !Ref FFmpegBin
           DEMO_FAMILY_ID: fam1
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
-        - S3CrudPolicy: {BucketName: !Ref AudioBucket}
         - Statement:
             - Effect: Allow
               Action: [ssm:GetParameter]
@@ -330,7 +300,7 @@ Resources:
             Method: POST
 
   # -------------------------------------------------------------------------
-  # process_reply: SQS -> Transcribe -> analyze -> evaluate -> notify -> row
+  # process_reply: SQS -> Sarvam STT -> analyze -> evaluate -> notify -> row
   # -------------------------------------------------------------------------
   ProcessReplyFunction:
     Type: AWS::Serverless::Function
@@ -346,7 +316,6 @@ Resources:
           TABLE_CHECKINS: !Ref CheckinsTable
           TABLE_ALERTS: !Ref AlertsTable
           TG_TOKEN_PARAM: !Ref TelegramTokenParam
-          AUDIO_BUCKET: !Ref AudioBucket
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
           ALERT_TOPIC_ARN: !Ref AlertTopic
           DASHBOARD_URL: !Ref DashboardUrl
@@ -361,14 +330,7 @@ Resources:
         - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref CheckinsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref AlertsTable}
-        - S3CrudPolicy: {BucketName: !Ref AudioBucket}
         - Statement:
-            - Effect: Allow
-              Action:
-                - transcribe:StartTranscriptionJob
-                - transcribe:GetTranscriptionJob
-                - transcribe:DeleteTranscriptionJob
-              Resource: "*"
             - Effect: Allow
               # inference profiles can route to another region; narrow once MODEL_ID is fixed
               Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
@@ -865,8 +827,6 @@ Outputs:
     Value: !Ref ReplyQueue
   ReplyDLQUrl:
     Value: !Ref ReplyDLQ
-  AudioBucketName:
-    Value: !Ref AudioBucket
   AlertTopicArn:
     Value: !Ref AlertTopic
   AgentLayerArn:
