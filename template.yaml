@@ -204,7 +204,7 @@ Resources:
   ReplyDLQ:
     Type: AWS::SQS::Queue
     Properties:
-      MessageRetentionPeriod: 1209600
+      MessageRetentionPeriod: 172800
 
   ReplyQueue:
     Type: AWS::SQS::Queue
