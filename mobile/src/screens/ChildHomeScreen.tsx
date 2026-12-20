@@ -1,6 +1,6 @@
 import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Avatar, Button, Card, ErrorText, Eyebrow } from '../components/ui';
+import { Avatar, Button, Card, ErrorText } from '../components/ui';
 import type { ChildSession } from '../storage';
 import { colors, levelBackground, levelColor } from '../theme';
 
@@ -74,7 +74,6 @@ export function ChildHomeScreen({
       >
         <View style={styles.header}>
           <View style={styles.grow}>
-            <Eyebrow>Family dashboard</Eyebrow>
             <Text style={styles.greeting}>Hello, {session.name}</Text>
             <Text style={styles.date}>{dateText}</Text>
           </View>
@@ -103,18 +102,19 @@ export function ChildHomeScreen({
 
         {!active ? (
           <Card>
-            <Text style={styles.emptyTitle}>Add your first parent</Text>
-            <Text style={styles.muted}>Start with their name, city and daily medicine reminder. You can add more parents later.</Text>
+            <Text style={styles.emptyTitle}>Add a parent</Text>
             <Button title="Add parent" onPress={onAddParent} />
           </Card>
         ) : (
           <>
             <Card tone={day?.level === 'red' ? 'red' : day?.level === 'amber' ? 'amber' : 'plain'}>
               <View style={styles.parentRow}>
-                <Avatar label={active.call} size={52} />
+                <View style={styles.heartAvatar}>
+                  <Text style={styles.heartAvatarText}>♥</Text>
+                </View>
                 <View style={styles.grow}>
                   <Text style={styles.parentName}>{active.call}</Text>
-                  <Text style={styles.parentMeta}>{active.name} · {active.city || 'No city'}</Text>
+                  {active.city ? <Text style={styles.parentMeta}>{active.city}</Text> : null}
                 </View>
                 <View style={[styles.badge, { backgroundColor: levelBackground(day?.level) }]}>
                   <Text style={[styles.badgeText, { color: levelColor(day?.level) }]}>
@@ -126,69 +126,42 @@ export function ChildHomeScreen({
               {day ? (
                 <>
                   <Text style={styles.summary}>{day.summary || 'No summary yet.'}</Text>
-                  {!today ? (
-                    <Text style={styles.muted}>No update today yet. Last update was {day.date}.</Text>
-                  ) : null}
                   <View style={styles.metrics}>
                     <Metric label="Medicine" value={medLabel(day.meds_taken)} />
                     <Metric label="Mood" value={moodLabel(day.mood)} />
-                    <Metric
-                      label="Weather"
-                      value={day.weather?.temp_c !== undefined && day.weather?.temp_c !== null
-                        ? `${day.weather.temp_c}°C ${day.weather.summary || ''}`.trim()
-                        : 'No data'}
-                    />
                   </View>
                 </>
               ) : (
-                <Text style={styles.muted}>
-                  No update from {active.call} yet. Share their invite code or open their dashboard together.
-                </Text>
+                <Text style={styles.muted}>No update yet.</Text>
               )}
             </Card>
 
-            <Card>
-              <View style={styles.inviteRow}>
-                <View style={styles.grow}>
-                  <Text style={styles.section}>Parent invite</Text>
-                  <Text style={styles.muted}>
-                    {active.joined
-                      ? `${active.call} has joined and can open their dashboard.`
-                      : `${active.call} has not joined yet. Share this code.`}
-                  </Text>
-                </View>
-                <View style={[styles.joinedDot, { backgroundColor: active.joined ? colors.green : colors.amber }]} />
-              </View>
-              <Text style={styles.code}>{active.invite_code}</Text>
-              {!active.joined ? (
-                <Button title="Share invite" onPress={shareInvite} variant="secondary" />
-              ) : null}
-            </Card>
-
-            <View style={styles.sectionRow}>
-              <Text style={styles.section}>Needs attention</Text>
-              <Text style={styles.count}>{alerts.length}</Text>
-            </View>
-            {alerts.length === 0 ? (
+            {!active.joined ? (
               <Card>
-                <Text style={styles.muted}>No alerts for {active.call}. Updates will appear here when something needs your attention.</Text>
+                <Text style={styles.section}>Invite code</Text>
+                <Text style={styles.code}>{active.invite_code}</Text>
+                <Button title="Share invite" onPress={shareInvite} variant="secondary" />
               </Card>
-            ) : (
-              alerts.slice(0, 8).map((alert: any) => (
-                <Card
-                  key={alert.alert_id}
-                  tone={alert.level === 'red' || alert.type === 'emergency' ? 'red' : alert.level === 'amber' ? 'amber' : 'plain'}
-                >
-                  <View style={styles.alertHead}>
-                    <View style={[styles.alertDot, { backgroundColor: levelColor(alert.level) }]} />
-                    <Text style={[styles.alertTitle, { color: levelColor(alert.level) }]}>
-                      {alert.type === 'emergency' ? 'EMERGENCY ALERT' : `${String(alert.level || 'alert').toUpperCase()} UPDATE`}
-                    </Text>
-                  </View>
-                  <Text style={styles.alertText}>{alert.text}</Text>
-                </Card>
-              ))
-            )}
+            ) : null}
+
+            {alerts.length > 0 ? (
+              <>
+                <Text style={styles.section}>Needs attention</Text>
+                {alerts.slice(0, 8).map((alert: any) => (
+                  <Card
+                    key={alert.alert_id}
+                    tone={alert.level === 'red' || alert.type === 'emergency' ? 'red' : alert.level === 'amber' ? 'amber' : 'plain'}
+                  >
+                    <View style={styles.alertHead}>
+                      <Text style={[styles.alertTitle, { color: levelColor(alert.level) }]}>
+                        {alert.type === 'emergency' ? 'Emergency' : 'Alert'}
+                      </Text>
+                    </View>
+                    <Text style={styles.alertText}>{alert.text}</Text>
+                  </Card>
+                ))}
+              </>
+            ) : null}
 
             <Button title="Add another parent" onPress={onAddParent} variant="secondary" />
           </>
@@ -222,6 +195,8 @@ const styles = StyleSheet.create({
   parentPillText: { fontSize: 14, fontWeight: '800', color: colors.inkSoft },
   parentPillTextActive: { color: '#fff' },
   parentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heartAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.redSoft, alignItems: 'center', justifyContent: 'center' },
+  heartAvatarText: { fontSize: 26, color: colors.red, marginTop: 2 },
   parentName: { fontSize: 22, fontWeight: '900', color: colors.ink },
   parentMeta: { fontSize: 14, color: colors.muted, marginTop: 2 },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },

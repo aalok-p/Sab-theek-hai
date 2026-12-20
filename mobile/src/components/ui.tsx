@@ -20,7 +20,7 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
       {children}
     </ScrollView>
   ) : (
-    <View style={styles.content}>{children}</View>
+    <View style={[styles.content, styles.fillContent]}>{children}</View>
   );
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -150,6 +150,7 @@ const variantStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, gap: 16, paddingBottom: 44 },
+  fillContent: { flex: 1 },
   title: { fontSize: 32, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
   subtitle: { fontSize: 15.5, color: colors.muted, lineHeight: 23 },
   eyebrow: { fontSize: 12, fontWeight: '800', color: colors.teal, letterSpacing: 1.4, textTransform: 'uppercase' },

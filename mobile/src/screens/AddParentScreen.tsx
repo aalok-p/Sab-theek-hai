@@ -114,10 +114,10 @@ export function AddParentScreen({
 
       <Card>
         <Text style={styles.section}>About them</Text>
-        <Field label="Parent name" value={name} onChangeText={setName} placeholder="e.g. Ramesh" />
+        <Field label="Parent name" value={name} onChangeText={setName} placeholder="Name" />
         <Field label="What do you call them?" value={call} onChangeText={setCall} placeholder="e.g. Papa / Mummy" />
         <Field label="Parent phone (optional)" value={phone} onChangeText={setPhone} placeholder="Phone number" keyboardType="phone-pad" />
-        <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Belagavi" />
+        <Field label="City" value={city} onChangeText={setCity} placeholder="City" />
       </Card>
 
       <Card>

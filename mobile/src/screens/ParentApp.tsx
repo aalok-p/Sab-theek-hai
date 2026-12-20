@@ -22,7 +22,7 @@ import {
   updateParentProfile,
 } from '../api';
 import { VoiceButton } from '../components/VoiceButton';
-import { Avatar, Button, Card, Chip, ErrorText, Eyebrow } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorText } from '../components/ui';
 import type { ParentSession } from '../storage';
 import { colors, languages } from '../theme';
 
@@ -136,7 +136,7 @@ export function ParentApp({ session, onLogout }: Props) {
     return (
       <SafeAreaView style={styles.loading}>
         <ActivityIndicator color={colors.teal} size="large" />
-        <Text style={styles.muted}>Loading your dashboard...</Text>
+        <Text style={styles.muted}>Loading...</Text>
         <ErrorText>{error}</ErrorText>
       </SafeAreaView>
     );
@@ -160,7 +160,6 @@ export function ParentApp({ session, onLogout }: Props) {
           <View style={styles.header}>
             <Avatar label={parent.call} size={50} />
             <View style={styles.grow}>
-              <Eyebrow>Parent dashboard</Eyebrow>
               <Text style={styles.title}>Namaste, {parent.call}</Text>
             </View>
             <Pressable onPress={onLogout} style={styles.linkButton}>
@@ -169,7 +168,7 @@ export function ParentApp({ session, onLogout }: Props) {
           </View>
 
           <View style={styles.languageBlock}>
-            <Text style={styles.languageLabel}>Assistant language</Text>
+            <Text style={styles.languageLabel}>Language</Text>
             <View style={styles.languageRow}>
               {languages.map((item) => (
                 <Chip
@@ -184,7 +183,7 @@ export function ParentApp({ session, onLogout }: Props) {
 
           <Card tone={today.highlight ? 'red' : 'plain'}>
             <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>Today for you</Text>
+              <Text style={styles.cardTitle}>Today</Text>
               {today.weather?.temp_c !== undefined && today.weather?.temp_c !== null ? (
                 <View style={styles.weatherPill}>
                   <Text style={styles.weatherText}>{today.weather.temp_c}°C</Text>
@@ -192,28 +191,22 @@ export function ParentApp({ session, onLogout }: Props) {
               ) : null}
             </View>
             <Text style={styles.morning}>{today.morning_message || 'Good morning. How are you feeling today?'}</Text>
-            {today.weather?.temp_c !== undefined && today.weather?.temp_c !== null ? (
-              <Text style={styles.weatherLine}>
-                {parent.city || 'Your city'} · {today.weather.summary || 'clear'} morning
-              </Text>
-            ) : null}
             {today.summary ? (
               <>
                 <View style={styles.divider} />
-                <Text style={styles.summaryLabel}>SHARED WITH YOUR FAMILY</Text>
                 <Text style={[styles.summary, today.highlight && styles.redText]}>{today.summary}</Text>
               </>
             ) : null}
             {today.highlight ? (
               <Text style={[styles.redText, styles.urgentNote]}>
-                This update was marked urgent. Please call your family now.
+                Please call your family now.
               </Text>
             ) : null}
           </Card>
 
           <Card>
             <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>Your reminders</Text>
+              <Text style={styles.cardTitle}>Reminders</Text>
               {reminders.length > 0 ? (
                 <Text style={styles.progress}>{doneCount}/{reminders.length} done</Text>
               ) : null}
@@ -249,12 +242,9 @@ export function ParentApp({ session, onLogout }: Props) {
           </Card>
 
           <Card tone="red">
-            <Text style={styles.cardTitle}>Need help right now?</Text>
-            <Text style={styles.muted}>
-              This alerts {primaryContact?.name || 'your family'} on their dashboard and opens the phone dialer.
-            </Text>
+            <Text style={styles.cardTitle}>Emergency</Text>
             <Button
-              title={emergencyBusy ? 'Sending emergency alert...' : `Emergency · call ${primaryContact?.name || 'family'}`}
+              title={emergencyBusy ? 'Sending...' : `Call ${primaryContact?.name || 'family'}`}
               onPress={emergency}
               variant="danger"
               loading={emergencyBusy}
@@ -262,12 +252,9 @@ export function ParentApp({ session, onLogout }: Props) {
           </Card>
 
           <Card>
-            <Text style={styles.cardTitle}>Talk to your family assistant</Text>
-            <Text style={styles.muted}>
-              Tell us how you are doing by typing or sending a voice note. Your family gets a short summary, not your voice.
-            </Text>
+            <Text style={styles.cardTitle}>Family assistant</Text>
             {messages.length === 0 ? (
-              <Text style={styles.muted}>Your morning check-in will appear here.</Text>
+              <Text style={styles.muted}>No messages yet.</Text>
             ) : (
               <View style={styles.messages}>
                 {messages.map((message: any) => (
@@ -298,7 +285,7 @@ export function ParentApp({ session, onLogout }: Props) {
               style={styles.input}
               value={text}
               onChangeText={setText}
-              placeholder="Type how you are feeling..."
+              placeholder="Type a message"
               placeholderTextColor="#98A29C"
               editable={!sending}
             />
@@ -310,7 +297,7 @@ export function ParentApp({ session, onLogout }: Props) {
               <Text style={styles.sendText}>Send</Text>
             </Pressable>
           </View>
-          <VoiceButton onAudio={sendAudio} disabled={sending} label="Tap to tell us about your day" />
+          <VoiceButton onAudio={sendAudio} disabled={sending} label="Voice note" />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

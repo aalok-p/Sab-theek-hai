@@ -69,9 +69,9 @@ type PreviewState = {
 
 const state: PreviewState = {
   familyId: 'fam_preview',
-  childName: 'Priya',
-  childPhone: '9876543210',
-  childEmail: 'priya@example.com',
+  childName: '',
+  childPhone: '',
+  childEmail: '',
   googleSignedIn: false,
   parents: [],
   alerts: [],
@@ -90,45 +90,7 @@ function dateOffset(daysAgo: number) {
 }
 
 function weather() {
-  return { temp_c: 14, temp_min_c: 11, summary: 'cold', fog: false, rain: false };
-}
-
-function sampleDays(call: string): Day[] {
-  return [
-    {
-      date: dateOffset(0),
-      status: 'replied',
-      level: 'green',
-      flags: [],
-      mood: 'good',
-      symptoms: [],
-      meds_taken: 'yes',
-      summary: `${call} took BP medicine on time. Mood was good.`,
-      weather: weather(),
-    },
-    {
-      date: dateOffset(1),
-      status: 'replied',
-      level: 'green',
-      flags: [],
-      mood: 'good',
-      symptoms: [],
-      meds_taken: 'yes',
-      summary: `${call} slept well and went for a short walk.`,
-      weather: weather(),
-    },
-    {
-      date: dateOffset(2),
-      status: 'replied',
-      level: 'amber',
-      flags: ['amber_joint_pain'],
-      mood: 'neutral',
-      symptoms: [{ kind: 'joint_pain', label: 'joint pain' }],
-      meds_taken: 'yes',
-      summary: `${call} mentioned mild knee pain. Medicine was taken.`,
-      weather: weather(),
-    },
-  ];
+  return {};
 }
 
 function languageName(language: string) {
@@ -185,7 +147,7 @@ function parentView(parent: MockParent) {
 function newParent(familyId: string, input: any, primary: boolean, joined = false): MockParent {
   const name = String(input.name || input.call || 'Parent').trim();
   const call = String(input.call || input.name || 'Parent').trim();
-  const city = String(input.city || 'Belagavi').trim();
+  const city = String(input.city || '').trim();
   const code = String(input.invite_code || inviteCode()).toUpperCase();
   const parent: MockParent = {
     parent_id: `p_${Date.now()}_${state.counter++}`,
@@ -202,7 +164,7 @@ function newParent(familyId: string, input: any, primary: boolean, joined = fals
     primary,
     paused: false,
     joined,
-    days: sampleDays(call),
+    days: [],
     done: [],
   };
   state.parents.push(parent);
@@ -255,12 +217,12 @@ function addMessage(parentId: string, audience: string, role: string, text: stri
 
 function morningText(parent: MockParent) {
   if (parent.language === 'en-IN') {
-    return `Namaste ${parent.call}. It is 14 degrees in ${parent.city} today. Wear warm clothes. Have you taken your morning medicine?`;
+    return `Good morning ${parent.call}. Have you taken your medicine?`;
   }
   if (parent.language === 'kn-IN') {
-    return `ನಮಸ್ಕಾರ ${parent.call}. ಇವತ್ತು ${parent.city} ನಲ್ಲಿ 14 ಡಿಗ್ರಿ ಇದೆ. ಬೆಚ್ಚಗಿನ ಬಟ್ಟೆ ಹಾಕಿಕೊಳ್ಳಿ. ಬೆಳಗಿನ ಮಾತ್ರೆ ತೆಗೆದುಕೊಂಡಿರಾ?`;
+    return `ಶುಭೋದಯ ${parent.call}. ಬೆಳಗಿನ ಮಾತ್ರೆ ತೆಗೆದುಕೊಂಡಿರಾ?`;
   }
-  return `Namaste ${parent.call}. Aaj ${parent.city} mein 14 degree hai. Garam kapde pehen lena. Subah ki dawai li?`;
+  return `Suprabhat ${parent.call}. Subah ki dawai li?`;
 }
 
 function ackText(language: string) {
@@ -323,8 +285,8 @@ export async function signInChild(_idToken: string) {
     };
   }
   state.familyId = `fam_preview_${Date.now().toString(36)}`;
-  state.childName = 'Priya Sharma';
-  state.childEmail = 'priya@example.com';
+  state.childName = '';
+  state.childEmail = '';
   state.childPhone = '';
   state.parents = [];
   state.alerts = [];
@@ -358,7 +320,7 @@ export async function createChild(name: string, phone: string) {
   state.familyId = `fam_preview_${Date.now().toString(36)}`;
   state.childName = name;
   state.childPhone = phone;
-  state.childEmail = 'priya@example.com';
+  state.childEmail = '';
   state.googleSignedIn = true;
   state.parents = [];
   state.alerts = [];
@@ -473,23 +435,8 @@ export async function postChildChat(session: any, parentId: string, payload: any
 export async function joinParent(inviteCodeInput: string) {
   const code = String(inviteCodeInput || '').trim().toUpperCase();
   if (!code) throw new Error('Invite code is required.');
-  let parent = state.parents.find((item) => item.invite_code === code);
-  if (!parent) {
-    parent = newParent(
-      state.familyId,
-      {
-        name: 'Ramesh',
-        call: 'Papa',
-        city: 'Belagavi',
-        language: 'hi-IN',
-        conditions: ['BP'],
-        phone: '9876543210',
-        invite_code: code,
-      },
-      state.parents.length === 0,
-      true,
-    );
-  }
+  const parent = state.parents.find((item) => item.invite_code === code);
+  if (!parent) throw new Error('Invite code not found.');
   parent.joined = true;
   return {
     parent_id: parent.parent_id,
@@ -504,7 +451,7 @@ export async function parentDashboard(session: any) {
   if (!parent) {
     parent = newParent(
       session.familyId,
-      { name: 'Ramesh', call: session.call || 'Papa', city: 'Belagavi', language: 'hi-IN', conditions: ['BP'] },
+      { name: session.call || 'Parent', call: session.call || 'Parent', language: 'hi-IN' },
       true,
       true,
     );

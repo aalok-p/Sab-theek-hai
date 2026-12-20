@@ -28,24 +28,30 @@ export function VoiceButton({ onAudio, disabled, label }: Props) {
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
-    } catch {
-      setError('Could not start recording.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start recording.');
     }
   }
 
   async function stop() {
     setBusy(true);
+    setError('');
     try {
       await recorder.stop();
       setRecording(false);
       const uri = recorder.uri;
-      if (uri) {
-        const file = new File(uri);
-        const base64 = await file.base64();
-        await onAudio(base64);
+      if (!uri) {
+        setError('No recording yet. Try again.');
+        return;
       }
-    } catch {
-      setError('Could not send the voice note.');
+      const base64 = await new File(uri).base64();
+      if (!base64) {
+        setError('No recording yet. Try again.');
+        return;
+      }
+      await onAudio(base64);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send the voice note.');
     } finally {
       setBusy(false);
     }

@@ -69,7 +69,7 @@ export function ChildSetupScreen({
       ) : null}
 
       <Card>
-        <Field label="Your name" value={name} onChangeText={setName} placeholder="e.g. Priya" />
+        <Field label="Your name" value={name} onChangeText={setName} placeholder="Your name" />
         <Field
           label="Your phone number"
           value={phone}
