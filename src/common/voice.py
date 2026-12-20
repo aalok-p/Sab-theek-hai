@@ -22,7 +22,7 @@ from src.common import telegram
 logger = logging.getLogger(__name__)
 
 SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech"
-DEFAULT_MODEL = "bulbul:v3"
+DEFAULT_MODEL = "bulbul:v4-flash"
 DEFAULT_SPEAKER = "ritu"
 MAX_TEXT_CHARS = 2500
 

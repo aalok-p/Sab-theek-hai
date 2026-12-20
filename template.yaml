@@ -43,13 +43,18 @@ Parameters:
     Description: SSM SecureString parameter holding the Sarvam API subscription key.
   SarvamModel:
     Type: String
-    Default: bulbul:v3
-    AllowedValues: ["bulbul:v3", "bulbul:v4-flash"]
+    Default: bulbul:v4-flash
+    AllowedValues: ["bulbul:v4-flash", "bulbul:v3"]
     Description: Sarvam Bulbul model used for check-in and welcome speech.
   SarvamSpeaker:
     Type: String
     Default: ritu
     Description: Sarvam speaker name (must be valid for SarvamModel).
+  SarvamSttModel:
+    Type: String
+    Default: saaras:v4
+    AllowedValues: ["saaras:v4", "saaras:v3"]
+    Description: Sarvam speech-to-text model used to transcribe parent voice replies.
   BedrockModelIdParam:
     Type: String
     Default: /sth/bedrock_model_id
@@ -346,9 +351,10 @@ Resources:
           ALERT_TOPIC_ARN: !Ref AlertTopic
           DASHBOARD_URL: !Ref DashboardUrl
           DASHBOARD_TOKEN: !Ref DashboardToken
+          SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
+          SARVAM_STT_MODEL: !Ref SarvamSttModel
           TRANSCRIBE_LANGUAGE: hi-IN
           TRANSCRIBE_TIMEOUT: "120"
-          TRANSCRIBE_POLL_SECONDS: "2"
           DEMO_FAMILY_ID: fam1
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
@@ -375,6 +381,7 @@ Resources:
               Resource:
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParam}"
                 - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BedrockModelIdParam}"
+                - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SarvamApiKeyParam}"
       Events:
         ReplyQueueEvent:
           Type: SQS
