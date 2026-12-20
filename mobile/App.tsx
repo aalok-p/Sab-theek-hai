@@ -13,7 +13,7 @@ import { colors } from './src/theme';
 
 type Mode = 'welcome' | 'child' | 'parent';
 
-function inviteCodeFromUrl(url: string | null) {
+function inviteCodeFromUrl(url: string | null | undefined) {
   if (!url) return '';
   const match = url.match(/[?&]code=([^&]+)/i);
   return match ? decodeURIComponent(match[1]) : '';

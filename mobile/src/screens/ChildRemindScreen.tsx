@@ -38,7 +38,7 @@ export function ChildRemindScreen({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
 
   async function loadChat(showSpinner = false) {
     if (!parentId) return;
