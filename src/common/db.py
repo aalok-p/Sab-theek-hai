@@ -168,6 +168,20 @@ def list_contacts(family_id: str) -> list[dict]:
     return [from_dynamo(item) for item in response.get("Items", [])]
 
 
+def all_contacts() -> list[dict]:
+    """Find a linked child by Telegram chat; small deployments make a scan fine."""
+    items: list[dict] = []
+    kwargs: dict[str, Any] = {}
+    while True:
+        response = contacts_table().scan(**kwargs)
+        items.extend(response.get("Items", []))
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            break
+        kwargs["ExclusiveStartKey"] = last
+    return [from_dynamo(item) for item in items]
+
+
 def get_contact(family_id: str, contact_id: str) -> dict | None:
     response = contacts_table().get_item(
         Key={"family_id": family_id, "contact_id": contact_id}

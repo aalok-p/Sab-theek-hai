@@ -14,6 +14,7 @@ import {
   Phone,
   Pill,
   RefreshCw,
+  Send,
   Smile,
   Snowflake,
   Square,
@@ -166,6 +167,8 @@ export default function TodayView({
   onAck,
   onReport,
   onToast,
+  telegramConnected = false,
+  onConnectTelegram,
 }) {
   const days = data?.days || [];
   const today = todayFromData(data);
@@ -265,6 +268,29 @@ export default function TodayView({
         <p className="rounded-control border border-amber-container bg-amber-container px-md py-sm font-label text-label-sm text-on-amber-container">
           Earlier days are seeded for illustration; today’s check-in is live.
         </p>
+      ) : null}
+      {source === "live" && !telegramConnected && onConnectTelegram ? (
+        <Card className="flex flex-col gap-sm border-primary">
+          <div className="flex items-start gap-sm">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-primary-container text-on-primary-container">
+              <Send className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="flex flex-col gap-xs">
+              <h2 className="font-title text-title-md text-on-surface-card">Connect Telegram</h2>
+              <p className="font-body text-body-md text-muted">
+                Link your Telegram to receive check-ins, alerts, and a message when a parent joins.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onConnectTelegram}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control bg-primary px-md py-2 font-label text-label-lg text-on-primary transition-opacity hover:opacity-95"
+          >
+            <Send className="h-5 w-5" aria-hidden="true" />
+            Connect Telegram
+          </button>
+        </Card>
       ) : null}
 
       <Card className="flex flex-col gap-md">

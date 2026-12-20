@@ -8,6 +8,7 @@ import {
   PauseCircle,
   PlayCircle,
   RotateCcw,
+  Send,
   ShieldCheck,
   Smartphone,
   Users,
@@ -21,6 +22,9 @@ export default function SettingsView({
   onUpdate,
   onSendTest,
   onCopyLink,
+  onCopyParentLink,
+  telegramConnected = false,
+  onConnectTelegram,
   onParentView,
   onOpenReport,
   onLock,
@@ -160,6 +164,24 @@ export default function SettingsView({
         >
           <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
           Copy family dashboard link
+        </button>
+
+        <button
+          type="button"
+          onClick={onCopyParentLink}
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface px-md py-2 font-label text-label-md text-on-surface transition-colors hover:bg-surface-subtle"
+        >
+          <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
+          Copy parent view link
+        </button>
+
+        <button
+          type="button"
+          onClick={onConnectTelegram}
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface px-md py-2 font-label text-label-md text-on-surface transition-colors hover:bg-surface-subtle"
+        >
+          <Send className="h-[18px] w-[18px]" aria-hidden="true" />
+          {telegramConnected ? "Open Telegram (connected)" : "Connect Telegram"}
         </button>
 
         <button

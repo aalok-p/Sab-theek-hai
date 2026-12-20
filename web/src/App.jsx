@@ -5,12 +5,15 @@ import {
   copyText,
   createFamily,
   createMember,
+  dashboardLink,
   deleteMember as removeMember,
   fetchDashboard,
   fetchFamily,
+  parentViewLink,
   patchSettings,
   requestTestCheckin,
   telegramBotUrl,
+  telegramConnectUrl,
   updateMember,
 } from "./api.js";
 import {
@@ -121,15 +124,22 @@ export default function App() {
       setDashboard({ status: "ready", data, source: result.source, error: "" });
       setStore((current) => {
         if (familyInfo) {
+          const remoteMembers = Array.isArray(familyInfo.members) ? familyInfo.members : [];
+          const remoteContacts = Array.isArray(familyInfo.contacts) ? familyInfo.contacts : [];
           return {
             ...current,
             familyId: familyInfo.family_id || family,
             dashToken: linkToken || current.dashToken,
             familyName: familyInfo.family_name || current.familyName,
             welcomeName: familyInfo.welcome_name || current.welcomeName,
-            contacts: familyInfo.contacts || current.contacts,
+            contacts: remoteContacts.length > 0 ? remoteContacts : current.contacts,
             settings: { ...current.settings, ...(settingsFromApi(familyInfo.settings) || {}) },
-            members: buildMembersFromDashboard({ members: familyInfo.members || [], parent: result.data?.parent }, "live"),
+            members:
+              remoteMembers.length > 0
+                ? buildMembersFromDashboard({ members: remoteMembers, parent: result.data?.parent }, "live")
+                : current.members.length > 0
+                  ? current.members
+                  : buildMembersFromDashboard({ members: [], parent: result.data?.parent }, "live"),
             membersSeeded: true,
           };
         }
@@ -262,7 +272,7 @@ export default function App() {
       "",
       `${window.location.pathname}?family=${encodeURIComponent(nextFamilyId)}&k=${encodeURIComponent(nextToken)}`
     );
-    setToast(`You’re all set, ${payload.welcomeName}.`);
+    setToast(`You’re all set, ${payload.welcomeName}. Connect Telegram to receive check-ins and alerts.`);
     loadDashboard({ family: nextFamilyId, linkToken: nextToken, showUnlock: true });
   };
 
@@ -382,16 +392,38 @@ export default function App() {
     }
   };
 
+  const primaryMember = store.members.find((member) => member.primary) || store.members[0];
+  const inviteCode = primaryMember?.invite_code || "";
+  const childContact = (store.contacts || []).find((contact) => contact.role === "child");
+  const telegramConnected = Boolean(childContact?.tg_chat_id);
+
   const copyFamilyLink = async () => {
-    const live = activeFamily
-      ? `${window.location.origin}${window.location.pathname}?family=${encodeURIComponent(activeFamily)}&k=${encodeURIComponent(activeToken || "")}`
-      : "";
-    const value = live || `${window.location.origin}${window.location.pathname}?demo=1`;
     try {
-      await copyText(value);
+      await copyText(dashboardLink(activeFamily, activeToken));
       setToast("Family dashboard link copied.");
     } catch {
       setToast("Could not copy the link from this browser.");
+    }
+  };
+
+  const copyParentViewLink = async () => {
+    try {
+      await copyText(parentViewLink(activeFamily, activeToken));
+      setToast("Parent view link copied.");
+    } catch {
+      setToast("Could not copy the link from this browser.");
+    }
+  };
+
+  const connectTelegram = (role = "child") => {
+    if (!inviteCode) {
+      setToast("Telegram invite code is missing. Reload the live dashboard and try again.");
+      return;
+    }
+    try {
+      window.open(telegramConnectUrl(inviteCode, role), "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setToast(error.message || "Telegram link is not configured.");
     }
   };
 
@@ -518,6 +550,8 @@ export default function App() {
             onAck={ackAlert}
             onReport={() => setRoute({ view: "report", unlockMode: "new" })}
             onToast={setToast}
+            telegramConnected={telegramConnected}
+            onConnectTelegram={() => connectTelegram("child")}
           />
         ) : null}
 
@@ -532,6 +566,9 @@ export default function App() {
             onUpdate={updateSettings}
             onSendTest={sendTestCheckin}
             onCopyLink={copyFamilyLink}
+            onCopyParentLink={copyParentViewLink}
+            telegramConnected={telegramConnected}
+            onConnectTelegram={() => connectTelegram("child")}
             onParentView={() => setRoute({ view: "parent", unlockMode: "new" })}
             onOpenReport={() => setRoute({ view: "report", unlockMode: "new" })}
             onLock={lockDashboard}

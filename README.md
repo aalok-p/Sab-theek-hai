@@ -35,8 +35,9 @@ three more likely, and families usually find out weeks too late.
    a "Got it" from the child stops the ladder, and a second silent day in a row
    sends a red alert.
 7. The parent can pause with `/band`, resume with `/shuru`, and trigger a
-   check-in now with `/checkin`. No consent ("haan", voice or text) means no
-   check-ins.
+   check-in now with `/checkin`. A linked child can send `/link` to get the
+   private family dashboard link again. No consent ("haan", voice or text) means
+   no check-ins.
 
 ## Boundaries - say this out loud
 
@@ -71,6 +72,29 @@ The production build is written to `web/dist/`. Amplify Hosting uses the
 checked-in `amplify.yml` build specification and publishes that directory. Set
 `VITE_API_URL` and `VITE_TELEGRAM_BOT_URL` in the Amplify environment variables
 (see `web/.env.example`).
+
+`VITE_API_URL` must be the API **base URL only**, for example
+`https://rprqjufql2.execute-api.ap-south-1.amazonaws.com` — not a URL ending in
+`/dashboard`. The frontend appends `/dashboard`, `/family`, `/members`, and the
+other API paths itself. Redeploy the Amplify frontend after changing it.
+
+The API's CORS origin and alert dashboard link come from the SAM parameters
+`AmplifyOrigin` and `DashboardUrl`. They are set in `samconfig.toml` to the live
+site `https://sab-theek-hai.amplify.app`; redeploy the API after changing
+either value:
+
+```bash
+sam build
+sam deploy
+```
+
+The live family dashboard URL has the shape
+`https://sab-theek-hai.amplify.app/?family=<family-id>&k=<dashboard-token>`.
+New families receive their private link after setup, and a linked child can
+send `/link` to the Telegram bot to receive it again. The dashboard shows a
+**Connect Telegram** button until the child chat is linked; Settings also has
+**Copy parent view link** for the parent-facing view. Magic-link email/SMS
+delivery is not implemented.
 
 ## Known limits
 
