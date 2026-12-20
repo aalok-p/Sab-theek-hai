@@ -18,8 +18,8 @@ Parameters:
     Description: "1 = real intervals; 60 = demo speed (sweeper every minute)."
   AmplifyOrigin:
     Type: String
-    Default: "*"
-    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com
+    Default: ""
+    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com. Leave empty to deny cross-origin requests.
   DashboardUrl:
     Type: String
     Default: ""
