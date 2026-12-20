@@ -4,7 +4,7 @@ import logging
 import os
 import uuid
 
-from src.common import db, notify, timeutil
+from src.common import db, notify, scheduler, timeutil
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -262,6 +262,18 @@ def member_updates(body):
         updates["schedule_days"] = reminders[0]["days"]
     return updates
 
+def sync_schedule(parent):
+    try:
+        scheduler.sync_parent_schedule(parent)
+    except Exception:
+        logger.exception("could not sync schedule for %s", parent.get("parent_id"))
+
+def remove_schedule(parent_id):
+    try:
+        scheduler.delete_parent_schedule(parent_id)
+    except Exception:
+        logger.exception("could not delete schedule for %s", parent_id)
+
 def handle_create_family(body):
     family_id = body.get("family_id") or f"fam_{uuid.uuid4().hex[:8]}"
     if db.get_family(family_id):
@@ -290,6 +302,7 @@ def handle_create_family(body):
         parent_id = item.get("id") or item.get("member_id") or item.get("parent_id")
         parent = build_parent(family_id, item, primary=(index == 0), parent_id=parent_id)
         db.put_parent(parent)
+        sync_schedule(parent)
         created.append(member_view(parent, index))
     child = body.get("child") or {}
     contact = {
@@ -343,6 +356,7 @@ def handle_post_member(event, body):
     parent_id = body.get("id") or body.get("member_id") or body.get("parent_id")
     parent = build_parent(family_id, body, primary=primary, parent_id=parent_id)
     db.put_parent(parent)
+    sync_schedule(parent)
     return json_response(201, {"member": member_view(parent, len(existing))})
 
 
@@ -373,6 +387,8 @@ def handle_put_member(event, body):
     if updates:
         db.update_parent(member_id, updates)
     updated = {**parent, **updates}
+    if updates:
+        sync_schedule(updated)
     parents = sorted_parents(family_id)
     index = next((i for i, item in enumerate(parents) if item.get("parent_id") == member_id), 0)
     return json_response(200, {"member": member_view(updated, index)})
@@ -391,6 +407,7 @@ def handle_delete_member(event, body):
     if len(parents) <= 1:
         return json_response(409, {"error": "at least one member is required"})
     db.delete_parent(member_id)
+    remove_schedule(member_id)
     remaining = [item for item in parents if item.get("parent_id") != member_id]
     if parent.get("primary") and remaining:
         db.update_parent(remaining[0]["parent_id"], {"primary": True})
@@ -424,9 +441,31 @@ def handle_patch_settings(event, body):
     if "welcome_name" in body or "welcomeName" in body:
         updates["welcome_name"] = body.get("welcome_name") or body.get("welcomeName")
     db.update_family(family_id, updates)
-    if "paused" in patch:
-        for parent in db.parents_for_family(family_id):
-            db.update_parent(parent["parent_id"], {"paused": bool(patch["paused"])})
+    changed_keys = {SETTINGS_FIELDS.get(key) for key in patch if SETTINGS_FIELDS.get(key)}
+    for parent in db.parents_for_family(family_id):
+        parent_updates = {}
+        if "paused" in changed_keys:
+            parent_updates["paused"] = bool(settings["paused"])
+        reminders = parent.get("reminders")
+        if "checkin_time" in changed_keys or "schedule_days" in changed_keys:
+            reminders = [dict(item) for item in (reminders or [])]
+            if not reminders:
+                reminders = [{
+                    "id": "rem_primary",
+                    "label": "",
+                    "time": parent.get("checkin_time") or "07:30",
+                    "days": parent.get("schedule_days") or "Every day",
+                }]
+            if "checkin_time" in changed_keys:
+                parent_updates["checkin_time"] = settings["checkin_time"]
+                reminders[0]["time"] = settings["checkin_time"]
+            if "schedule_days" in changed_keys:
+                parent_updates["schedule_days"] = settings["schedule_days"]
+                reminders[0]["days"] = settings["schedule_days"]
+            parent_updates["reminders"] = reminders
+        if parent_updates:
+            db.update_parent(parent["parent_id"], parent_updates)
+            sync_schedule({**parent, **parent_updates})
     return json_response(
         200,
         {

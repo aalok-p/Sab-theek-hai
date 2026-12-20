@@ -524,6 +524,9 @@ Resources:
           DASHBOARD_TOKEN: !Ref DashboardToken
           CORS_ORIGIN: !Ref AmplifyOrigin
           SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
+          SEND_CHECKIN_FUNCTION_ARN: !GetAtt SendCheckinFunction.Arn
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+          SCHEDULE_GROUP: !Ref SthScheduleGroup
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}
         - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
@@ -533,6 +536,20 @@ Resources:
             - Effect: Allow
               Action: [lambda:InvokeFunction]
               Resource: !GetAtt SendCheckinFunction.Arn
+            - Effect: Allow
+              Action:
+                - scheduler:CreateSchedule
+                - scheduler:UpdateSchedule
+                - scheduler:DeleteSchedule
+                - scheduler:GetSchedule
+              Resource:
+                - !Sub "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/sth/*"
+            - Effect: Allow
+              Action: [iam:PassRole]
+              Resource: !GetAtt SchedulerRole.Arn
+              Condition:
+                StringEquals:
+                  iam:PassedToService: scheduler.amazonaws.com
       Events:
         FamilyPost:
           Type: HttpApi
