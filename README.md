@@ -2,14 +2,14 @@
 
 > **Parents say "sab theek hai." We hear what they do not say.**
 
-A Telegram listener for elderly parents in India. Every morning a parent gets a
-warm, weather-aware voice check-in in their own language. They reply with a
-voice note. An agent built with **Strands Agents on Amazon Bedrock** pulls out
-symptoms, mood, medicine status — and what was only *hinted* at. **Plain code**
-compares today with the last seven days and decides green, amber or red. The
-family gets a short summary, never a transcript. Red reaches their phone in
-seconds; silence triggers a nudge, then the child, then a neighbour.
-
+An Android app for elderly parents in India. Every morning a parent opens the
+app and gets a warm, weather-aware message in their own language. They reply by
+typing or sending a voice note. An agent built with **Strands Agents on Amazon
+Bedrock** pulls out symptoms, mood, medicine status - and what was only
+*hinted* at. **Plain code** compares today with the last seven days and decides
+green, amber or red. The child sees a short summary, never a transcript or raw
+audio. Red reaches the child dashboard immediately; the parent can call their
+family from an emergency button.
 ---
 
 ## The problem, in three sentences
@@ -21,25 +21,25 @@ three more likely, and families usually find out weeks too late.
 
 ## What it does
 
-
-1. **7:30 AM** - the parent receives a short voice message in Hindi, tuned to
-   today's weather and their medicines. No app to install beyond Telegram.
-2. The parent replies with a **voice note**. No typing, no forms.
-3. The reply is transcribed and the agent extracts a fixed schema: symptoms,
-   hints, mood, medicine status, environment risks.
-4. A **rules engine (plain code, unit-tested)** compares today with the last
+1. A child sets up a profile and adds each parent with their name, how the child
+   calls them, city, health conditions, message language and reminder.
+2. Each parent joins with their own invite code or invite link and gets a
+   separate dashboard, chat and reminders. Multiple parents are supported.
+3. When the parent opens the app each morning, the assistant greets them with
+   today's weather and medicine focus in their chosen language (Hindi/Hinglish,
+   English or Kannada).
+4. The parent replies by text or voice note. The reply is transcribed and the
+   agent extracts a fixed schema: symptoms, hints, mood, medicine status,
+   environment risks.
+5. A **rules engine (plain code, unit-tested)** compares today with the last
    seven days and decides **green, amber or red**.
-5. The child receives a **short family summary, never a transcript**. Red means
-   an immediate alert with a "Got it" button.
-6. No reply triggers a **nudge → child → neighbour** ladder via the sweeper;
-   a "Got it" from the child stops the ladder, and a second silent day in a row
-   sends a red alert.
-7. The parent can pause with `/band`, resume with `/shuru`, and trigger a
-   check-in now with `/checkin`. A linked child can send `/link` to get the
-   private family dashboard link again. No consent ("haan", voice or text) means
-   no check-ins.
-
-## Boundaries - say this out loud
+6. The child sees a **short family summary, never a transcript**. Audio is
+   processed transiently and not stored. Red updates and emergency alerts are
+   highlighted on the child dashboard.
+7. The parent emergency button stores an alert for the child and opens the
+   device dialer for the child's phone. No SMS or push notifications in v1.
+8. The child can chat or send voice notes about a selected parent to add
+   reminders or ask how that parent is doing.## Boundaries - say this out loud
 
 > Sab Theek Hai is a **family communication tool, not a medical device**. It
 > does not diagnose or advise. It notices changes and tells the people who love
@@ -59,42 +59,33 @@ three more likely, and families usually find out weeks too late.
 
 ![System architecture](docs/architecture.png)
 
-## Frontend (Amplify Hosting)
+## Mobile app (Expo Android)
 
-The dashboard lives in `web/`. From the repository root:
+The app lives in `mobile/`. From the repository root:
 
 ```bash
-npm run install:web
-npm run build
+npm --prefix mobile install
+cp mobile/.env.example mobile/.env
+npm start
 ```
 
-The production build is written to `web/dist/`. Amplify Hosting uses the
-checked-in `amplify.yml` build specification and publishes that directory. Set
-`VITE_API_URL` and `VITE_TELEGRAM_BOT_URL` in the Amplify environment variables
-(see `web/.env.example`).
+Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to the deployed HTTP API base URL
+(see the `ApiUrl` stack output), for example
+`https://your-api-id.execute-api.ap-south-1.amazonaws.com`.
 
-`VITE_API_URL` must be the API **base URL only**, for example
-`https://rprqjufql2.execute-api.ap-south-1.amazonaws.com` — not a URL ending in
-`/dashboard`. The frontend appends `/dashboard`, `/family`, `/members`, and the
-other API paths itself. Redeploy the Amplify frontend after changing it.
+The app uses Expo SDK 58 and `expo-audio` for voice notes. It is Android-first.
+The backend keeps the existing SAM stack and DynamoDB tables, adds an
+`AppChatTable` for per-parent chat history, and exposes `/app/*` routes on the
+existing HTTP API. The legacy web dashboard and Telegram webhook transport have
+been retired; the old scheduled/Telegram Lambda functions remain in the stack
+for compatibility but are not used by the app.
 
-The API's CORS origin and alert dashboard link come from the SAM parameters
-`AmplifyOrigin` and `DashboardUrl`. They are set in `samconfig.toml` to the live
-site `https://sab-theek-hai.amplify.app`; redeploy the API after changing
-either value:
+Deploy backend changes with:
 
 ```bash
 sam build
 sam deploy
 ```
-
-The live family dashboard URL has the shape
-`https://sab-theek-hai.amplify.app/?family=<family-id>&k=<dashboard-token>`.
-New families receive their private link after setup, and a linked child can
-send `/link` to the Telegram bot to receive it again. The dashboard shows a
-**Connect Telegram** button until the child chat is linked; Settings also has
-**Copy parent view link** for the parent-facing view. Magic-link email/SMS
-delivery is not implemented.
 
 ## Known limits
 
@@ -107,15 +98,12 @@ delivery is not implemented.
   reduces blind spots; it does not remove them.
 - The SAM template and Lambdas are verified offline (unit tests, structural
   template checks, in-memory end-to-end flows). They have **not** been deployed
-  against live AWS/Telegram from this environment; IAM permissions, Scheduler
-  firing, Sarvam output and real Telegram voice bubbles still need
-  the live rehearsal.
-- Voice bubbles in Lambda need an ffmpeg layer/binary (see "Setup and deploy");
-  without it the parent gets an audio attachment or text fallback.
+  against live AWS from this environment; IAM permissions, Scheduler firing,
+  Sarvam output and real device voice recording still need the live rehearsal.
 - This is a prototype and has not been clinically validated.
 ## What is next
 
-- WhatsApp channel for wider reach; Kannada, Marathi, Tamil and Bengali voices.
+- More Indian language voices and accessibility polish for the Android app.
 - Per-parent medicine schedules with gentle time-of-day reminders.
 - Doctor-ready weekly export that the parent approves before sharing.
 - A clinical advisory review of the rule set before any real-world rollout.
