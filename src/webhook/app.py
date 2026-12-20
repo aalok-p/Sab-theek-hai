@@ -288,12 +288,18 @@ def _route(update: dict) -> None:
         logger.info("ignored message from unlinked chat %s", chat_id)
         return
 
+    # Consent is required before any voice note or text can enter the queue.
+    if not parent.get("consent_at"):
+        if text and onboarding.is_affirmative(text):
+            onboarding.mark_consent(parent)
+            _send(chat_id, i18n.render_consent_ack(parent))
+        else:
+            _send(chat_id, i18n.render_consent_question(parent))
+        return
+
     if voice_note:
         file_id = voice_note.get("file_id")
         if not file_id:
-            return
-        if not parent.get("consent_at"):
-            _send(chat_id, i18n.render_consent_question(parent))
             return
         _enqueue(
             {
@@ -309,14 +315,6 @@ def _route(update: dict) -> None:
         return
 
     if not text:
-        return
-
-    if not parent.get("consent_at"):
-        if onboarding.is_affirmative(text):
-            onboarding.mark_consent(parent)
-            _send(chat_id, i18n.render_consent_ack(parent))
-        else:
-            _send(chat_id, i18n.render_consent_question(parent))
         return
 
     _enqueue(

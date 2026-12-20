@@ -15,11 +15,6 @@ DEFAULT_STT_MODEL = "saaras:v4"
 DEFAULT_LANGUAGE = "hi-IN"
 
 
-def safe(value: object) -> str:
-    cleaned = str(value).replace(" ", "-").strip("-")
-    return cleaned or "x"
-
-
 def api_key() -> str:
     direct = os.environ.get("SARVAM_API_KEY")
     if direct:
@@ -101,13 +96,3 @@ def transcribe_and_cleanup(
 
     text = payload.get("transcript") or ""
     return " ".join(str(text).split()).strip()
-
-
-def job_name(parent_id: str, date: str, message_id: object) -> str:
-    raw = "sth-" + safe(parent_id) + "-" + safe(date) + "-" + safe(message_id)
-    if len(raw) <= 190:
-        return raw
-    import hashlib
-
-    digest = hashlib.sha1(raw.encode()).hexdigest()[:10]
-    return raw[:178] + "-" + digest
