@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Clock, MapPin, Pencil, Phone, Plus, Send, Trash2, UserRound, UserRoundPlus } from "lucide-react";
+import { Clock, Copy, MapPin, Pencil, Phone, Plus, Send, Trash2, UserRound, UserRoundPlus } from "lucide-react";
+import { copyText, telegramConnectUrl } from "../api.js";
 import { formatClock, makeId, memberLabel, newReminder, normalizeReminders } from "../lib/family.js";
 import RemindersEditor from "./RemindersEditor.jsx";
 import { Card, EmptyState, Field, Modal, inputClass, primaryButtonClass } from "./ui.jsx";
@@ -142,12 +143,12 @@ function MemberModal({ open, editing, onClose, onSave }) {
               placeholder="+91 98..."
             />
           </Field>
-          <Field label="Telegram user ID">
+          <Field label="Telegram user ID" hint="Numeric chat ID gets the greeting automatically. For @username, copy the parent invite after saving.">
             <input
               className={inputClass}
               value={form.tg}
               onChange={(event) => patch("tg", event.target.value)}
-              placeholder="@username or ID"
+              placeholder="@username or numeric ID"
             />
           </Field>
         </div>
@@ -197,10 +198,23 @@ function MemberModal({ open, editing, onClose, onSave }) {
   );
 }
 
-export default function MembersView({ members = [], onSave, onDelete }) {
+export default function MembersView({ members = [], onSave, onDelete, onToast }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
+
+  const copyParentInvite = async (member) => {
+    if (!member.invite_code) {
+      onToast?.("This member has no Telegram invite code yet. Save them again after the backend update.");
+      return;
+    }
+    try {
+      await copyText(telegramConnectUrl(member.invite_code, "parent"));
+      onToast?.(`Parent invite copied. Send it to ${member.call || member.name}; the bot will greet them when they open it.`);
+    } catch {
+      onToast?.("Could not copy the parent invite from this browser.");
+    }
+  };
 
   const openNew = () => {
     setEditing(null);
@@ -320,6 +334,17 @@ export default function MembersView({ members = [], onSave, onDelete }) {
                 ) : null}
 
                 {member.desc ? <p className="font-body text-body-md text-on-surface-card">{member.desc}</p> : null}
+
+                {member.invite_code ? (
+                  <button
+                    type="button"
+                    onClick={() => copyParentInvite(member)}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface px-md py-2 font-label text-label-md text-on-surface transition-colors hover:bg-surface-subtle"
+                  >
+                    <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
+                    Copy parent Telegram invite
+                  </button>
+                ) : null}
 
                 {member.parentAddon || member.childAddon ? (
                   <div className="flex flex-col gap-xs rounded-control bg-surface p-sm font-label text-label-sm text-muted">

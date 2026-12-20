@@ -103,13 +103,27 @@ def _fallback_summary(extraction: dict, row: dict) -> str:
 
 
 def build_payload(family_id: str) -> dict:
-    parents = db.parents_for_family(family_id)
+    parents = sorted(
+        db.parents_for_family(family_id),
+        key=lambda item: (not item.get("primary"), item.get("parent_id", "")),
+    )
     if not parents:
-        return {"parent": {"name": "Papa", "city": ""}, "today": {}, "days": [], "alerts": [], "members": []}
+        return {
+            "parent": {"name": "Papa", "city": ""},
+            "today": {},
+            "days": [],
+            "alerts": [],
+            "members": [],
+            "member_days": {},
+        }
 
     parent = parents[0]
-    rows = db.recent_checkins(parent["parent_id"], 7)
-    days = [_day(row) for row in rows]
+    member_days = {}
+    for item in parents:
+        parent_id = item.get("parent_id") or ""
+        rows = db.recent_checkins(parent_id, 7) if parent_id else []
+        member_days[parent_id] = [_day(row) for row in rows]
+    days = member_days.get(parent.get("parent_id") or "", [])
     today_date = timeutil.today_ist()
     today = next((day for day in days if day.get("date") == today_date), {})
     members = [
@@ -130,6 +144,7 @@ def build_payload(family_id: str) -> dict:
             "city": parent.get("city", ""),
         },
         "members": members,
+        "member_days": member_days,
         "today": {
             "level": today.get("level", "green"),
             "summary": today.get("summary", ""),

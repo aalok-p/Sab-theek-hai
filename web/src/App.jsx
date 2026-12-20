@@ -105,9 +105,12 @@ export default function App() {
     showUnlock = false,
     nextView = "dashboard",
     nextTab = "today",
+    silent = false,
   } = {}) => {
-    setDashboard({ status: "loading", data: null, source: null, error: "" });
-    if (showUnlock) setRoute({ view: "unlock", unlockMode: "loading" });
+    if (!silent) {
+      setDashboard({ status: "loading", data: null, source: null, error: "" });
+      if (showUnlock) setRoute({ view: "unlock", unlockMode: "loading" });
+    }
     try {
       const result = await fetchDashboard(family, linkToken);
       let familyInfo = null;
@@ -150,9 +153,12 @@ export default function App() {
           membersSeeded: true,
         };
       });
-      setRoute({ view: nextView, unlockMode: "new" });
-      setTab(nextTab);
+      if (!silent) {
+        setRoute({ view: nextView, unlockMode: "new" });
+        setTab(nextTab);
+      }
     } catch (error) {
+      if (silent) return;
       setDashboard({ status: "error", data: null, source: null, error: error.message });
       setRoute({ view: "unlock", unlockMode: "expired" });
     }
@@ -181,6 +187,25 @@ export default function App() {
 
   const activeFamily = linkFamily || store.familyId;
   const activeToken = token || store.dashToken;
+
+  useEffect(() => {
+    if (!activeFamily) return undefined;
+    if (!["dashboard", "parent", "report"].includes(route.view)) return undefined;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      loadDashboard({ family: activeFamily, linkToken: activeToken, silent: true });
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+    // Refresh the child dashboard while it is open so a parent reply appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFamily, activeToken, route.view]);
 
   const updateStore = (updater) => {
     setStore((current) => (typeof updater === "function" ? updater(current) : { ...current, ...updater }));
@@ -280,6 +305,21 @@ export default function App() {
     const nextMember = normalizeMember(member);
     const exists = store.members.some((item) => item.id === nextMember.id);
     const index = exists ? store.members.findIndex((item) => item.id === nextMember.id) : store.members.length;
+    if (!activeFamily || dashboard.source === "mock") {
+      const saved = memberFromApi({ ...nextMember, id: nextMember.id || `member_${Date.now()}` }, index) || nextMember;
+      setStore((current) => {
+        const found = current.members.some((item) => item.id === saved.id);
+        return {
+          ...current,
+          members: found
+            ? current.members.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+            : [...current.members, saved],
+          membersSeeded: true,
+        };
+      });
+      setToast("Family member saved in preview.");
+      return true;
+    }
     try {
       const result = exists
         ? await updateMember(activeFamily, activeToken, nextMember)
@@ -301,7 +341,11 @@ export default function App() {
           membersSeeded: true,
         };
       });
-      setToast("Family member saved.");
+      setToast(
+        result.greeting_sent
+          ? "Family member saved. Greeting sent on Telegram."
+          : "Family member saved. Copy their Telegram invite so the bot can greet them."
+      );
       return true;
     } catch (error) {
       setToast(error.message || "Could not save this member right now.");
@@ -310,6 +354,17 @@ export default function App() {
   };
 
   const deleteMember = async (id) => {
+    if (!activeFamily || dashboard.source === "mock") {
+      setStore((current) => {
+        const remaining = current.members.filter((member) => member.id !== id);
+        if (remaining.length > 0 && !remaining.some((member) => member.primary)) {
+          remaining[0] = { ...remaining[0], primary: true };
+        }
+        return { ...current, members: remaining };
+      });
+      setToast("Family member removed from preview.");
+      return true;
+    }
     try {
       const result = await removeMember(activeFamily, activeToken, id);
       if (!result?.deleted) {
@@ -556,7 +611,7 @@ export default function App() {
         ) : null}
 
         {tab === "members" ? (
-          <MembersView members={store.members} onSave={saveMember} onDelete={deleteMember} />
+          <MembersView members={store.members} onSave={saveMember} onDelete={deleteMember} onToast={setToast} />
         ) : null}
 
         {tab === "settings" ? (

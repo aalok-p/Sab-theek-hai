@@ -433,28 +433,45 @@ export default function TodayView({
           <h2 id="others-title" className="font-title text-title-md text-on-surface">
             Also in the family
           </h2>
-          {otherMembers.map((member) => (
-            <div
-              key={member.id}
-              className="flex items-center justify-between gap-md rounded-card border border-outline bg-surface-card p-lg"
-            >
-              <div className="flex min-w-0 flex-col gap-xs">
-                <span className="font-title text-title-md text-on-surface-card">{member.call || member.name}</span>
-                {normalizeReminders(member).map((reminder) => (
-                  <span
-                    key={reminder.id}
-                    className="font-body text-body-md tabular-nums text-muted"
-                  >
-                    {reminder.label ? `${reminder.label} · ` : ""}
-                    {formatClock(reminder.time)} · {reminder.days}
-                  </span>
-                ))}
+          {otherMembers.map((member) => {
+            const memberDays = data?.member_days?.[member.id] || [];
+            const latest = memberDays.find((day) => day.date === today.date) || memberDays[0];
+            const latestLevel = latest?.level || "green";
+            return (
+              <div
+                key={member.id}
+                className="flex flex-col gap-sm rounded-card border border-outline bg-surface-card p-lg"
+              >
+                <div className="flex items-center justify-between gap-md">
+                  <div className="flex min-w-0 flex-col gap-xs">
+                    <span className="font-title text-title-md text-on-surface-card">{member.call || member.name}</span>
+                    {normalizeReminders(member).map((reminder) => (
+                      <span
+                        key={reminder.id}
+                        className="font-body text-body-md tabular-nums text-muted"
+                      >
+                        {reminder.label ? `${reminder.label} · ` : ""}
+                        {formatClock(reminder.time)} · {reminder.days}
+                      </span>
+                    ))}
+                  </div>
+                  <StatusBadge
+                    level={latestLevel}
+                    label={latest ? levelLabel(latestLevel) : "Upcoming"}
+                    className="shrink-0"
+                  />
+                </div>
+                {latest?.summary ? (
+                  <p className="font-body text-body-md text-on-surface-card">
+                    {latest.date === today.date ? "Today: " : `${formatDate(latest.date)}: `}
+                    {latest.summary}
+                  </p>
+                ) : (
+                  <p className="font-body text-body-md text-muted">No check-in from {member.call || member.name} yet.</p>
+                )}
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-3 py-1 font-label text-label-sm text-on-surface-subtle">
-                Upcoming
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </section>
       ) : null}
 
