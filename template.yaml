@@ -735,6 +735,66 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /app/child/chat
             Method: OPTIONS
+        AppParentDashboardGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/dashboard
+            Method: GET
+        AppParentDashboardOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/dashboard
+            Method: OPTIONS
+        AppParentChatPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/chat
+            Method: POST
+        AppParentChatOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/chat
+            Method: OPTIONS
+        AppParentReminderDonePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/reminders/done
+            Method: POST
+        AppParentReminderDoneOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/reminders/done
+            Method: OPTIONS
+        AppParentProfilePatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/profile
+            Method: PATCH
+        AppParentProfileOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/profile
+            Method: OPTIONS
+        AppParentEmergencyPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/emergency
+            Method: POST
+        AppParentEmergencyOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/parent/emergency
+            Method: OPTIONS
 
   # -------------------------------------------------------------------------
   # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper
