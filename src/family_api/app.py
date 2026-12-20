@@ -50,12 +50,16 @@ MEMBER_TEXT_FIELDS = {
 }
 
 def cors_headers():
-    return {
-        "Access-Control-Allow-Origin": os.environ.get("CORS_ORIGIN", "*"),
+    headers = {
         "Access-Control-Allow-Headers": "content-type,x-dashboard-token,authorization",
         "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,PATCH,OPTIONS",
         "Content-Type": "application/json",
     }
+    origin = os.environ.get("CORS_ORIGIN", "").strip()
+    if origin:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+    return headers
 
 def json_response(status, body):
     return {
@@ -113,9 +117,6 @@ def family_from_request(event, body):
     )
 
 def authorised(family_id, token):
-    expected = os.environ.get("DASHBOARD_TOKEN")
-    if expected and token == expected:
-        return True
     if not token:
         return False
     try:

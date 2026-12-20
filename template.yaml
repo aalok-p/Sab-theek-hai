@@ -18,17 +18,12 @@ Parameters:
     Description: "1 = real intervals; 60 = demo speed (sweeper every minute)."
   AmplifyOrigin:
     Type: String
-    Default: "*"
-    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com
+    Default: ""
+    Description: Amplify URL allowed by dashboard_api CORS, e.g. https://main.<id>.amplifyapp.com. Leave empty to deny cross-origin requests.
   DashboardUrl:
     Type: String
     Default: ""
     Description: Amplify URL used by the "Open dashboard" button on alerts.
-  DashboardToken:
-    Type: String
-    Default: ""
-    NoEcho: true
-    Description: Shared demo token for /dashboard?family=fam1&k=<token> (optional).
   TelegramTokenParam:
     Type: String
     Default: /sth/telegram_token
@@ -272,7 +267,6 @@ Resources:
           SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
           DEMO_FAMILY_ID: fam1
           DASHBOARD_URL: !Ref DashboardUrl
-          DASHBOARD_TOKEN: !Ref DashboardToken
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref ParentsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref ContactsTable}
@@ -319,7 +313,6 @@ Resources:
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
           ALERT_TOPIC_ARN: !Ref AlertTopic
           DASHBOARD_URL: !Ref DashboardUrl
-          DASHBOARD_TOKEN: !Ref DashboardToken
           SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
           SARVAM_STT_MODEL: !Ref SarvamSttModel
           TRANSCRIBE_LANGUAGE: hi-IN
@@ -371,7 +364,6 @@ Resources:
           TG_TOKEN_PARAM: !Ref TelegramTokenParam
           ALERT_TOPIC_ARN: !Ref AlertTopic
           DASHBOARD_URL: !Ref DashboardUrl
-          DASHBOARD_TOKEN: !Ref DashboardToken
           DEMO_SPEED: !Ref DemoSpeed
           DEMO_FAMILY_ID: fam1
       Policies:
@@ -444,7 +436,6 @@ Resources:
           TABLE_CHECKINS: !Ref CheckinsTable
           TABLE_ALERTS: !Ref AlertsTable
           DEMO_FAMILY_ID: fam1
-          DASHBOARD_TOKEN: !Ref DashboardToken
           CORS_ORIGIN: !Ref AmplifyOrigin
       Policies:
         - DynamoDBReadPolicy: {TableName: !Ref ParentsTable}
@@ -483,7 +474,6 @@ Resources:
           TABLE_CONTACTS: !Ref ContactsTable
           TABLE_ALERTS: !Ref AlertsTable
           DEMO_FAMILY_ID: fam1
-          DASHBOARD_TOKEN: !Ref DashboardToken
           CORS_ORIGIN: !Ref AmplifyOrigin
           SEND_CHECKIN_FUNCTION: !Ref SendCheckinFunction
           SEND_CHECKIN_FUNCTION_ARN: !GetAtt SendCheckinFunction.Arn

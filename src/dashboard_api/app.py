@@ -20,12 +20,15 @@ logger.setLevel(logging.INFO)
 MOCK_PATH = Path(__file__).resolve().parents[2] / "web" / "src" / "mock" / "dashboard.json"
 
 CORS_HEADERS = {
-    "Access-Control-Allow-Origin": os.environ.get("CORS_ORIGIN", "*"),
     "Access-Control-Allow-Headers": "content-type",
     "Access-Control-Allow-Methods": "GET,OPTIONS",
     "Cache-Control": "max-age=15",
     "Content-Type": "application/json",
 }
+_origin = os.environ.get("CORS_ORIGIN", "").strip()
+if _origin:
+    CORS_HEADERS["Access-Control-Allow-Origin"] = _origin
+    CORS_HEADERS["Access-Control-Allow-Credentials"] = "true"
 
 
 def _response(status: int, body: dict) -> dict:
@@ -37,9 +40,6 @@ def _response(status: int, body: dict) -> dict:
 
 
 def _authorised(family_id: str, token: str | None) -> bool:
-    expected = os.environ.get("DASHBOARD_TOKEN")
-    if expected and token == expected:
-        return True
     if not token:
         return False
     try:

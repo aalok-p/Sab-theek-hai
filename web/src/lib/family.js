@@ -1,4 +1,5 @@
 export const STORE_KEY = "sth.family.v2";
+export const TOKEN_KEY = "sth.dashtoken.v1";
 
 export const THEMES = [
   { id: "teal", label: "Calm Teal", swatch: "#1D6A63" },
@@ -179,12 +180,24 @@ export function defaultFamilyStore() {
 export function loadFamilyStore() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return defaultFamilyStore();
+    const dashToken = (() => {
+      try {
+        return sessionStorage.getItem(TOKEN_KEY) || "";
+      } catch {
+        return "";
+      }
+    })();
+    if (!raw) {
+      const fresh = defaultFamilyStore();
+      fresh.dashToken = dashToken;
+      return fresh;
+    }
     const parsed = JSON.parse(raw);
     const base = defaultFamilyStore();
     return {
       ...base,
       ...parsed,
+      dashToken,
       settings: { ...base.settings, ...(parsed.settings || {}) },
       members: Array.isArray(parsed.members) ? parsed.members.map(normalizeMember) : base.members,
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts : base.contacts,
@@ -198,10 +211,17 @@ export function loadFamilyStore() {
 }
 
 export function saveFamilyStore(value) {
+  const { dashToken, ...persisted } = value;
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(value));
+    localStorage.setItem(STORE_KEY, JSON.stringify(persisted));
   } catch {
     // The dashboard still works in memory when storage is unavailable.
+  }
+  try {
+    if (dashToken) sessionStorage.setItem(TOKEN_KEY, dashToken);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // The dashboard still works in memory when session storage is unavailable.
   }
 }
 

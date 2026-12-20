@@ -33,8 +33,15 @@ def _now_iso() -> str:
 
 def dashboard_url(family_id: str) -> str:
     base = os.environ.get("DASHBOARD_URL", "").rstrip("/")
-    token = os.environ.get("DASHBOARD_TOKEN", "")
     if not base:
+        return ""
+    try:
+        family = db.get_family(family_id)
+        token = (family or {}).get("dash_token", "")
+    except Exception:
+        logger.exception("could not load family %s for dashboard url", family_id)
+        token = ""
+    if not token:
         return ""
     return f"{base}/?family={family_id}&k={token}"
 
