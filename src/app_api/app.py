@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from src.app_api import onboarding
+from src.app_api import chat, onboarding
 from src.app_api.common import (
     json_response,
     parse_body,
@@ -42,6 +42,12 @@ def lambda_handler(event, context):
         if path == "/app/child/dashboard":
             if method == "GET":
                 return onboarding.handle_child_dashboard(event, body)
+            return json_response(405, {"error": "method not allowed"})
+        if path == "/app/child/chat":
+            if method == "GET":
+                return chat.handle_get_child_chat(event, body)
+            if method == "POST":
+                return chat.handle_post_child_chat(event, body)
             return json_response(405, {"error": "method not allowed"})
         return json_response(404, {"error": "not found"})
     except Exception:

@@ -377,12 +377,15 @@ def put_chat_message(message: dict) -> None:
     app_chat_table().put_item(Item=to_dynamo(item))
 
 
-def list_chat_messages(parent_id: str, limit: int = 50) -> list[dict]:
-    response = app_chat_table().query(
-        KeyConditionExpression=Key("parent_id").eq(parent_id),
-        ScanIndexForward=False,
-        Limit=limit,
-    )
+def list_chat_messages(parent_id: str, audience: str | None = None, limit: int = 50) -> list[dict]:
+    kwargs = {
+        "KeyConditionExpression": Key("parent_id").eq(parent_id),
+        "ScanIndexForward": False,
+        "Limit": limit * 2 if audience else limit,
+    }
+    if audience:
+        kwargs["FilterExpression"] = Attr("audience").eq(audience)
+    response = app_chat_table().query(**kwargs)
     messages = [from_dynamo(item) for item in response.get("Items", [])]
     messages.reverse()
-    return messages
+    return messages[-limit:]

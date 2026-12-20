@@ -717,6 +717,24 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /app/child/dashboard
             Method: OPTIONS
+        AppChildChatGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child/chat
+            Method: GET
+        AppChildChatPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child/chat
+            Method: POST
+        AppChildChatOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /app/child/chat
+            Method: OPTIONS
 
   # -------------------------------------------------------------------------
   # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper
