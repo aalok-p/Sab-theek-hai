@@ -61,6 +61,10 @@ def updates_table():
     return _table("TABLE_UPDATES")
 
 
+def app_chat_table():
+    return _table("TABLE_APP_CHAT")
+
+
 def families_table():
     return _table("TABLE_FAMILIES")
 
@@ -360,3 +364,25 @@ def delete_contact(family_id: str, contact_id: str) -> None:
     contacts_table().delete_item(
         Key={"family_id": family_id, "contact_id": contact_id}
     )
+
+
+# ---------------------------------------------------------------------------
+# app chat messages
+# ---------------------------------------------------------------------------
+
+
+def put_chat_message(message: dict) -> None:
+    item = dict(message)
+    item.setdefault("ttl", ttl_seconds(60))
+    app_chat_table().put_item(Item=to_dynamo(item))
+
+
+def list_chat_messages(parent_id: str, limit: int = 50) -> list[dict]:
+    response = app_chat_table().query(
+        KeyConditionExpression=Key("parent_id").eq(parent_id),
+        ScanIndexForward=False,
+        Limit=limit,
+    )
+    messages = [from_dynamo(item) for item in response.get("Items", [])]
+    messages.reverse()
+    return messages

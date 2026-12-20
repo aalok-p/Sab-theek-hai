@@ -171,6 +171,19 @@ Resources:
       KeySchema:
         - {AttributeName: family_id, KeyType: HASH}
 
+  AppChatTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: parent_id, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: parent_id, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
   # -------------------------------------------------------------------------
   # SQS reply-queue + DLQ (visibility 150s, one retry)
   # -------------------------------------------------------------------------
