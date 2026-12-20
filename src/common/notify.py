@@ -193,7 +193,7 @@ def _send_email(text: str) -> bool:
         return False
     try:
         boto3.client("sns", region_name=os.environ.get("AWS_REGION")).publish(
-            TopicArn=topic, Subject="Sab Theek Hai", Message=text
+            TopicArn=topic, Subject="Hushiee", Message=text
         )
         return True
     except Exception:

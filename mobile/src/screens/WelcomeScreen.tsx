@@ -11,7 +11,7 @@ export function WelcomeScreen({ onChild, onParent }: { onChild: () => void; onPa
           <Text style={styles.markText}>स</Text>
         </View>
         <Text style={styles.kicker}>FAMILY CARE COMPANION</Text>
-        <Text style={styles.title}>Sab Theek Hai</Text>
+        <Text style={styles.title}>Hushiee</Text>
         <Subtitle>Hear how your parents are really doing, even when they say “sab theek hai”.</Subtitle>
         {previewMode ? <Text style={styles.preview}>Preview mode · sample data on this device</Text> : null}
       </View>

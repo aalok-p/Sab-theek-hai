@@ -62,7 +62,7 @@ export function ChildHomeScreen({
   async function shareInvite() {
     if (!active) return;
     await Share.share({
-      message: `Join me on Sab Theek Hai. Install the app and enter invite code ${active.invite_code}, or tap ${active.invite_link}`,
+      message: `Join me on Hushiee. Install the app and enter invite code ${active.invite_code}, or tap ${active.invite_link}`,
     });
   }
 

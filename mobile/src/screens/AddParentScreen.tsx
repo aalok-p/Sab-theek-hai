@@ -75,7 +75,7 @@ export function AddParentScreen({
   async function shareInvite() {
     if (!created) return;
     await Share.share({
-      message: `Join me on Sab Theek Hai. Install the app and enter invite code ${created.invite_code}, or tap ${created.invite_link}`,
+      message: `Join me on Hushiee. Install the app and enter invite code ${created.invite_code}, or tap ${created.invite_link}`,
     });
   }
 

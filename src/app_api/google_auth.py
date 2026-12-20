@@ -78,7 +78,7 @@ def fetch_google_certs(force: bool = False) -> dict[str, dict]:
     try:
         request = urllib.request.Request(
             CERTS_URL,
-            headers={"Accept": "application/json", "User-Agent": "sab-theek-hai/0.1"},
+            headers={"Accept": "application/json", "User-Agent": "hushiee/0.1"},
         )
         with urllib.request.urlopen(request, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))

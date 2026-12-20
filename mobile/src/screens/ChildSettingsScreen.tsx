@@ -32,7 +32,7 @@ export function ChildSettingsScreen({ session, dashboard, onRefresh, onAddParent
 
   async function share(parent: any) {
     await Share.share({
-      message: `Join me on Sab Theek Hai. Install the app and enter invite code ${parent.invite_code}, or tap ${parent.invite_link}`,
+      message: `Join me on Hushiee. Install the app and enter invite code ${parent.invite_code}, or tap ${parent.invite_link}`,
     });
   }
 

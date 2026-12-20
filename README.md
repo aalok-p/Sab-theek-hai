@@ -1,4 +1,4 @@
-# Sab Theek Hai
+# Hushiee
 
 > **Parents say "sab theek hai." We hear what they do not say.**
 
@@ -41,7 +41,7 @@ three more likely, and families usually find out weeks too late.
 8. The child can chat or send voice notes about a selected parent to add
    reminders or ask how that parent is doing.## Boundaries - say this out loud
 
-> Sab Theek Hai is a **family communication tool, not a medical device**. It
+> Hushiee is a **family communication tool, not a medical device**. It
 > does not diagnose or advise. It notices changes and tells the people who love
 > them.
 

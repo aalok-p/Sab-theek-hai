@@ -198,7 +198,7 @@ function newParent(familyId: string, input: any, primary: boolean, joined = fals
     conditions: conditionsFrom(input.conditions),
     reminders: input.reminders || remindersFrom(input, call),
     invite_code: code,
-    invite_link: `stheekhai://join?code=${code}`,
+    invite_link: `hushiee://join?code=${code}`,
     primary,
     paused: false,
     joined,

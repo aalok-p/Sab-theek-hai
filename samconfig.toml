@@ -1,16 +1,16 @@
-# SAM deploy settings for Sab Theek Hai (no secrets live here).
+# SAM deploy settings for Hushiee (no secrets live here).
 # Usage: sam build && sam deploy --guided   (or plain `sam deploy`)
 
 version = 0.1
 
 [default.deploy.parameters]
-stack_name = "sab-theek-hai"
+stack_name = "hushiee"
 region = "ap-south-1"
 resolve_s3 = true
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 disable_rollback = false
-parameter_overrides = "DemoSpeed=60 AmplifyOrigin=https://sab-theek-hai.amplify.app DashboardUrl=https://sab-theek-hai.amplify.app"
+parameter_overrides = "DemoSpeed=60 AmplifyOrigin=https://hushiee.amplify.app DashboardUrl=https://hushiee.amplify.app"
 
 [default.build.parameters]
 use_container = false

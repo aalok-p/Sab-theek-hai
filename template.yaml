@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Sab Theek Hai — Telegram voice check-in bot for elderly parents.
+  Hushiee — Telegram voice check-in bot for elderly parents.
   Person A owns the phone-facing loop (Telegram, Sarvam STT/TTS, SQS,
   Scheduler) and the SAM stack; it calls Person B's agent, rules, notify,
   summary and dashboard modules.
@@ -18,11 +18,11 @@ Parameters:
     Description: "1 = real intervals; 60 = demo speed (sweeper every minute)."
   AmplifyOrigin:
     Type: String
-    Default: "https://sab-theek-hai.amplify.app"
+    Default: "https://hushiee.amplify.app"
     Description: Exact Amplify frontend origin allowed by API CORS (no trailing slash). Leave empty to deny cross-origin requests.
   DashboardUrl:
     Type: String
-    Default: "https://sab-theek-hai.amplify.app"
+    Default: "https://hushiee.amplify.app"
     Description: Amplify frontend URL used by the "Open dashboard" button on alerts (no trailing slash).
   TelegramTokenParam:
     Type: String
@@ -221,7 +221,7 @@ Resources:
     Type: AWS::SNS::Topic
     Properties:
       TopicName: sth-alerts
-      DisplayName: Sab Theek Hai
+      DisplayName: Hushiee
 
   AlertEmailSubscription:
     Type: AWS::SNS::Subscription
@@ -238,7 +238,7 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
-      Description: Sab Theek Hai webhook + dashboard API
+      Description: Hushiee webhook + dashboard API
 
   # -------------------------------------------------------------------------
   # send_checkin: Scheduler / /checkin -> weather -> Sarvam -> sendVoice -> row
@@ -608,7 +608,7 @@ Resources:
           SARVAM_STT_MODEL: !Ref SarvamSttModel
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
           APP_ORIGIN: !Ref AmplifyOrigin
-          APP_INVITE_LINK: "stheekhai://join?code={code}"
+          APP_INVITE_LINK: "hushiee://join?code={code}"
           ALERT_TOPIC_ARN: !Ref AlertTopic
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}

@@ -40,7 +40,7 @@ def clean_text(value, limit: int = 200) -> str:
 
 
 def invite_link(code: str) -> str:
-    template = os.environ.get("APP_INVITE_LINK", "stheekhai://join?code={code}")
+    template = os.environ.get("APP_INVITE_LINK", "hushiee://join?code={code}")
     return template.format(code=code)
 
 
