@@ -15,6 +15,9 @@ node_modules/
 web/dist/
 web/.env
 web/.env.local
+mobile/.expo/
+mobile/android/
+mobile/.env
 
 # Secrets
 .env
