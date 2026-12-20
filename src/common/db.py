@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 
 logger = logging.getLogger(__name__)
 
@@ -262,7 +262,7 @@ def recent_alerts(family_id: str, limit: int = 10) -> list[dict]:
 
 def alert_by_id(family_id: str, alert_id: str) -> dict | None:
     kwargs: dict[str, Any] = {
-        "FilterExpression": Key("sk").contains(alert_id)
+        "FilterExpression": Attr("alert_id").eq(alert_id)
     }
     while True:
         response = alerts_table().query(
