@@ -1,4 +1,5 @@
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Chip, ErrorText, Subtitle, Title } from '../components/ui';
 import { colors, levelBackground, levelColor } from '../theme';
 
@@ -32,6 +33,7 @@ export function ChildHomeScreen({
   const alerts = (dashboard?.alerts || []).filter((item: any) => !active || item.parent_id === active.parent_id);
 
   return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
     <ScrollView
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -120,10 +122,12 @@ export function ChildHomeScreen({
         </>
       )}
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
   content: { padding: 18, gap: 14, paddingBottom: 30 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },

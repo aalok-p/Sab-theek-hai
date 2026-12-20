@@ -11,7 +11,7 @@ type Props = {
 };
 
 export function VoiceButton({ onAudio, disabled, label }: Props) {
-  const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

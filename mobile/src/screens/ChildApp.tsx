@@ -5,6 +5,7 @@ import { childDashboard } from '../api';
 import type { ChildSession } from '../storage';
 import { AddParentScreen } from './AddParentScreen';
 import { ChildHomeScreen } from './ChildHomeScreen';
+import { ChildRemindScreen } from './ChildRemindScreen';
 import { ChildSettingsScreen } from './ChildSettingsScreen';
 import { colors } from '../theme';
 
@@ -79,10 +80,14 @@ export function ChildApp({ session, onLogout }: { session: ChildSession; onLogou
           />
         ) : null}
         {tab === 'remind' ? (
-          <View style={styles.placeholder}>
-            <Text style={styles.placeholderTitle}>Remind {dashboard?.parents?.find((item: any) => item.parent_id === activeParentId)?.call || 'your parent'}</Text>
-            <Text style={styles.placeholderText}>Chat and voice reminders are coming next.</Text>
-          </View>
+          <ChildRemindScreen
+            session={session}
+            parentId={activeParentId}
+            parentCall={dashboard?.parents?.find((item: any) => item.parent_id === activeParentId)?.call || 'Parent'}
+            parents={dashboard?.parents || []}
+            onSelectParent={setActiveParentId}
+            onChanged={() => refresh()}
+          />
         ) : null}
         {tab === 'settings' ? (
           <ChildSettingsScreen
@@ -125,7 +130,4 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
   tabText: { fontSize: 16, color: colors.muted, fontWeight: '700' },
   tabTextActive: { color: colors.teal },
-  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  placeholderTitle: { fontSize: 22, fontWeight: '800', color: colors.ink },
-  placeholderText: { fontSize: 16, color: colors.muted },
 });
