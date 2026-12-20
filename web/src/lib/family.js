@@ -396,15 +396,17 @@ export function symptomLabel(kind) {
 export function todayFromData(data) {
   const days = data?.days || [];
   const today = data?.today || {};
-  const day = days[0] || {};
-  return {
-    ...day,
-    ...today,
-    level: today.level || day.level || "green",
-    summary: today.summary || day.summary || "",
-    date: today.date || day.date,
-    weather: day.weather || {},
-  };
+  if (today.date) {
+    const day = days.find((item) => item.date === today.date) || days[0] || {};
+    return {
+      ...day,
+      ...today,
+      level: today.level || day.level || "green",
+      summary: today.summary || day.summary || "",
+      weather: today.weather || day.weather || {},
+    };
+  }
+  return { level: "green", summary: "", date: "", weather: {} };
 }
 
 export function weatherFromDay(day) {

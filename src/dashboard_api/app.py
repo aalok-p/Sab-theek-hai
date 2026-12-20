@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 
-from src.common import db, weather
+from src.common import db, timeutil, weather
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -110,14 +110,15 @@ def build_payload(family_id: str) -> dict:
     parent = parents[0]
     rows = db.recent_checkins(parent["parent_id"], 7)
     days = [_day(row) for row in rows]
-    today = days[0] if days else {}
+    today_date = timeutil.today_ist()
+    today = next((day for day in days if day.get("date") == today_date), {})
     members = [
         {
             "id": item.get("parent_id") or f"member_{index + 1}",
             "name": item.get("display_name") or item.get("name") or "Parent",
             "call": item.get("display_name") or item.get("name") or "Parent",
             "time": item.get("checkin_time") or "07:30",
-            "days": "Every day",
+            "days": item.get("schedule_days") or "Every day",
             "city": item.get("city") or "",
             "primary": index == 0,
         }
