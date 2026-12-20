@@ -51,12 +51,27 @@ three more likely, and families usually find out weeks too late.
   not medical advice.
 - The parent consents in their own voice or text before any check-in is sent,
   can stop with "band karo" / `/band`, and the family is told when they do.
-- Only the structured extraction and short paraphrases are stored. Audio is
-  deleted after transcription; transcripts are never stored or logged.
+- Only the structured extraction and short paraphrases are stored. Audio and
+  raw transcripts are never stored or logged.
 
 ## Architecture
 
 ![System architecture](docs/architecture.png)
+
+## Frontend (Amplify Hosting)
+
+The dashboard lives in `web/`. From the repository root:
+
+```bash
+npm run install:web
+npm run build
+```
+
+The production build is written to `web/dist/`. Amplify Hosting uses the
+checked-in `amplify.yml` build specification and publishes that directory. Set
+`VITE_API_URL` and `VITE_TELEGRAM_BOT_URL` in the Amplify environment variables
+(see `web/.env.example`).
+
 ## Known limits
 
 - Speech recognition on Hinglish and dialects is imperfect. Unclear audio is
@@ -69,7 +84,7 @@ three more likely, and families usually find out weeks too late.
 - The SAM template and Lambdas are verified offline (unit tests, structural
   template checks, in-memory end-to-end flows). They have **not** been deployed
   against live AWS/Telegram from this environment; IAM permissions, Scheduler
-  firing, Sarvam/Transcribe output and real Telegram voice bubbles still need
+  firing, Sarvam output and real Telegram voice bubbles still need
   the live rehearsal.
 - Voice bubbles in Lambda need an ffmpeg layer/binary (see "Setup and deploy");
   without it the parent gets an audio attachment or text fallback.

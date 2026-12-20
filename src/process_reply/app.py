@@ -5,8 +5,8 @@ SQS payloads come in two shapes:
     {"parent_id": "papa", "date": "2026-12-19", "transcript": "..."}   # text
     {"parent_id": "papa", "date": "2026-12-19", "file_id": "..."}       # voice
 
-For a voice payload Person A downloads the OGG from Telegram, uploads it to S3,
-runs Transcribe (unique job name) and deletes the audio + transcript before
+For a voice payload Person A downloads the OGG from Telegram, sends it to
+Sarvam speech-to-text, and never persists the audio or transcript before
 calling Person B's analyze/evaluate/notify.
 
 Order after a transcript:

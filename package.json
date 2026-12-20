@@ -1,0 +1,16 @@
+{
+  "name": "sab-theek-hai",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "install:web": "npm --prefix web ci",
+    "build": "npm --prefix web run build",
+    "build:web": "npm --prefix web run build",
+    "dev": "npm --prefix web run dev",
+    "preview": "npm --prefix web run preview",
+    "evals": "python scripts/run_evals.py"
+  }
+}
