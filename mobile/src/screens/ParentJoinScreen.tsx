@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { joinParent } from '../api';
+import { joinParent, previewMode } from '../api';
 import { Button, ErrorText, Field, Screen, Subtitle, Title } from '../components/ui';
 import type { ParentSession } from '../storage';
 
@@ -47,7 +47,7 @@ export function ParentJoinScreen({
         label="Invite code"
         value={code}
         onChangeText={setCode}
-        placeholder="e.g. A1B2C3"
+        placeholder={previewMode ? 'Any code works in preview' : 'e.g. A1B2C3'}
         autoCapitalize="characters"
       />
       <ErrorText>{error}</ErrorText>

@@ -1,6 +1,10 @@
 import type { ChildSession, ParentSession } from './storage';
+import * as preview from './preview';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
+const PREVIEW = !API_URL || process.env.EXPO_PUBLIC_PREVIEW === '1';
+
+export const previewMode = PREVIEW;
 
 type RequestOptions = {
   method?: string;
@@ -51,6 +55,7 @@ function parentHeaders(session: ParentSession) {
 }
 
 export function createChild(name: string, phone: string) {
+  if (PREVIEW) return preview.createChild(name, phone);
   return request<any>('/app/child', {
     method: 'POST',
     body: { name, phone },
@@ -69,6 +74,7 @@ export type ParentInput = {
 };
 
 export function addParent(session: ChildSession, input: ParentInput) {
+  if (PREVIEW) return preview.addParent(session, input);
   return request<any>('/app/parents', {
     method: 'POST',
     headers: childHeaders(session),
@@ -77,6 +83,7 @@ export function addParent(session: ChildSession, input: ParentInput) {
 }
 
 export function updateParent(session: ChildSession, parentId: string, patch: Record<string, unknown>) {
+  if (PREVIEW) return preview.updateParent(session, parentId, patch);
   return request<any>('/app/parents', {
     method: 'PATCH',
     headers: childHeaders(session),
@@ -85,6 +92,7 @@ export function updateParent(session: ChildSession, parentId: string, patch: Rec
 }
 
 export function childDashboard(session: ChildSession) {
+  if (PREVIEW) return preview.childDashboard(session);
   return request<any>('/app/child/dashboard', {
     headers: childHeaders(session),
     query: { family_id: session.familyId },
@@ -92,6 +100,7 @@ export function childDashboard(session: ChildSession) {
 }
 
 export function getChildChat(session: ChildSession, parentId: string) {
+  if (PREVIEW) return preview.getChildChat(session, parentId);
   return request<any>('/app/child/chat', {
     headers: childHeaders(session),
     query: { family_id: session.familyId, parent_id: parentId },
@@ -103,6 +112,7 @@ export function postChildChat(
   parentId: string,
   payload: { text?: string; audio_base64?: string; media_type?: string },
 ) {
+  if (PREVIEW) return preview.postChildChat(session, parentId, payload);
   return request<any>('/app/child/chat', {
     method: 'POST',
     headers: childHeaders(session),
@@ -111,6 +121,7 @@ export function postChildChat(
 }
 
 export function joinParent(inviteCode: string) {
+  if (PREVIEW) return preview.joinParent(inviteCode);
   return request<any>('/app/join', {
     method: 'POST',
     body: { invite_code: inviteCode },
@@ -118,6 +129,7 @@ export function joinParent(inviteCode: string) {
 }
 
 export function parentDashboard(session: ParentSession) {
+  if (PREVIEW) return preview.parentDashboard(session);
   return request<any>('/app/parent/dashboard', {
     headers: parentHeaders(session),
     query: { parent_id: session.parentId },
@@ -128,6 +140,7 @@ export function postParentChat(
   session: ParentSession,
   payload: { text?: string; audio_base64?: string; media_type?: string },
 ) {
+  if (PREVIEW) return preview.postParentChat(session, payload);
   return request<any>('/app/parent/chat', {
     method: 'POST',
     headers: parentHeaders(session),
@@ -136,6 +149,7 @@ export function postParentChat(
 }
 
 export function setReminderDone(session: ParentSession, reminderId: string, done: boolean) {
+  if (PREVIEW) return preview.setReminderDone(session, reminderId, done);
   return request<any>('/app/parent/reminders/done', {
     method: 'POST',
     headers: parentHeaders(session),
@@ -144,6 +158,7 @@ export function setReminderDone(session: ParentSession, reminderId: string, done
 }
 
 export function updateParentProfile(session: ParentSession, patch: Record<string, unknown>) {
+  if (PREVIEW) return preview.updateParentProfile(session, patch);
   return request<any>('/app/parent/profile', {
     method: 'PATCH',
     headers: parentHeaders(session),
@@ -152,6 +167,7 @@ export function updateParentProfile(session: ParentSession, patch: Record<string
 }
 
 export function parentEmergency(session: ParentSession) {
+  if (PREVIEW) return preview.parentEmergency(session);
   return request<any>('/app/parent/emergency', {
     method: 'POST',
     headers: parentHeaders(session),
