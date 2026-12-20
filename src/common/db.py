@@ -58,6 +58,10 @@ def updates_table():
     return _table("TABLE_UPDATES", "updates_seen")
 
 
+def families_table():
+    return _table("TABLE_FAMILIES", "families")
+
+
 # ---------------------------------------------------------------------------
 # Decimal <-> plain conversion (DynamoDB does not accept floats)
 # ---------------------------------------------------------------------------
@@ -274,3 +278,40 @@ def claim_update(update_id: int) -> bool:
 def release_update(update_id: int) -> None:
     """Forget a claimed update after a downstream failure so Telegram can retry."""
     updates_table().delete_item(Key={"update_id": str(update_id)})
+
+def get_family(family_id: str) -> dict | None:
+    response = families_table().get_item(Key={"family_id": family_id})
+    item = response.get("Item")
+    return from_dynamo(item) if item else None
+
+
+def put_family(family: dict) -> None:
+    families_table().put_item(Item=to_dynamo(family))
+
+
+def update_family(family_id: str, updates: dict) -> None:
+    names = {}
+    values = {}
+    parts = []
+    for index, (key, value) in enumerate(updates.items()):
+        names[f"#f{index}"] = key
+        values[f":v{index}"] = to_dynamo(value)
+        parts.append(f"#f{index} = :v{index}")
+    if not parts:
+        return
+    families_table().update_item(
+        Key={"family_id": family_id},
+        UpdateExpression="SET " + ", ".join(parts),
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+    )
+
+
+def delete_parent(parent_id: str) -> None:
+    parents_table().delete_item(Key={"parent_id": parent_id})
+
+
+def delete_contact(family_id: str, contact_id: str) -> None:
+    contacts_table().delete_item(
+        Key={"family_id": family_id, "contact_id": contact_id}
+    )
