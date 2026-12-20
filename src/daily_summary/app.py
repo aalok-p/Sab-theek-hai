@@ -9,17 +9,16 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime
 
 from agent.agent import write_summary
-from src.common import db, i18n, notify, memory
+from src.common import db, i18n, notify, memory, timeutil
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
 def _today() -> str:
-    return datetime.now().strftime("%Y-%m-%d")
+    return timeutil.today_ist()
 
 
 def summary_input(row: dict) -> dict:
@@ -46,18 +45,20 @@ def summarize_parent(parent: dict, date: str | None = None, dry_run: bool = Fals
     if not rows:
         return {"parent_id": parent_id, "sent": False, "reason": "no history"}
 
-    today = next((row for row in rows if row.get("date") == date), rows[0])
+    today = next((row for row in rows if row.get("date") == date), None)
+    if not today:
+        return {"parent_id": parent_id, "sent": False, "reason": "no data today"}
     level = today.get("level", "green")
     flags = today.get("flags", [])
     days = [summary_input(row) for row in rows]
 
     parent_memory = memory.get_parent_memory(parent_id)
 
-    yesterday_data = summary_input(today)
+    today_data = summary_input(today)
     open_followup = today.get("open_followup")
     typical_topics = parent_memory.recent_topics
     weather = today.get("weather")
-    memory.update_parent_memory(parent_memory, yesterday_data, open_followup, typical_topics, weather, level, flags)
+    memory.update_parent_memory(parent_memory, today_data, open_followup, typical_topics, weather, level, flags)
     memory.put_parent_memory(parent_memory, parent_id)
 
     fallback = i18n.render_summary_fallback(parent, level, flags)
@@ -88,8 +89,8 @@ def lambda_handler(event, context):  # pragma: no cover - AWS entry point
     date = (event or {}).get("date")
 
     if (event or {}).get("parent_id"):
-        parents = [db.get_parent(event["parent_id"])]
-        parents = [parent for parent in parents if parent]
+        parent = db.get_parent(event["parent_id"])
+        parents = [parent] if parent and not parent.get("paused") else []
     else:
         parents = [parent for parent in db.all_parents() if not parent.get("paused")]
 

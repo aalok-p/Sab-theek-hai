@@ -168,6 +168,13 @@ def handle_transcript(
         }
 
     existing = db.get_checkin(parent_id, date) or {}
+    weather_data = existing.get("weather") or {}
+    if not weather_data and parent.get("lat") is not None and parent.get("lon") is not None:
+        try:
+            weather_data = weather.get_weather(float(parent["lat"]), float(parent["lon"]))
+        except Exception:
+            logger.exception("weather failed for %s; continuing without it", parent_id)
+            weather_data = {}
     previous = db.recent_checkins(parent_id, 8)
     history = [
         row["extraction"]
@@ -190,12 +197,12 @@ def handle_transcript(
         extraction,
         history,
         transcript=text,
-        weather=existing.get("weather"),
+        weather=weather_data,
     )
 
     extraction.one_line_summary = weather.summary_with_weather(
         extraction.one_line_summary,
-        existing.get("weather"),
+        weather_data,
     )
 
     # Red goes out before anything slow (including the DB write).
@@ -217,7 +224,7 @@ def handle_transcript(
         status="replied",
         sent_at=existing.get("sent_at"),
         replied_at=_now(),
-        weather=existing.get("weather") or {},
+        weather=weather_data or {},
         extraction=extraction,
         evidence=rules.evidence_lines(extraction),
         level=evaluation.level,
@@ -231,7 +238,7 @@ def handle_transcript(
     ):
         question = extraction.needs_followup_question
         if question:
-            db.update_checkin(parent_id, date, {"followup_asked": True})
+            db.update_checkin(parent_id, date, {"followup_asked": True, "open_followup": question})
             _send_text(target_chat, question)
 
     logger.info(
