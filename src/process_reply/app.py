@@ -128,7 +128,7 @@ def handle_transcript(
     if not stored_parent.get("consent_at"):
         if onboarding.is_affirmative(text):
             onboarding.mark_consent(stored_parent)
-            _send_text(target_chat, i18n.render_consent_ack(stored_parent))
+            _send_text(target_chat, i18n.render_consent_ack(stored_parent, stored_parent.get("language")))
             return {
                 "parent_id": parent_id,
                 "date": date,
@@ -137,7 +137,7 @@ def handle_transcript(
                 "flags": [],
                 "message_id": message_id,
             }
-        _send_text(target_chat, i18n.render_consent_question(stored_parent))
+        _send_text(target_chat, i18n.render_consent_question(stored_parent, stored_parent.get("language")))
         return {
             "parent_id": parent_id,
             "date": date,
@@ -149,7 +149,7 @@ def handle_transcript(
 
     # Unclear / empty audio: ask once for a clearer note and write nothing.
     if not text:
-        sent = _send_text(target_chat, i18n.render_unclear())
+        sent = _send_text(target_chat, i18n.render_unclear(stored_parent.get("language")))
         logger.info(
             "unclear reply parent=%s date=%s message_id=%s asked_again=%s",
             parent_id,
@@ -216,7 +216,7 @@ def handle_transcript(
             buttons=True,
         )
         # The parent gets the fixed red text, never model output.
-        _send_text(target_chat, i18n.render_red_parent(parent))
+        _send_text(target_chat, i18n.render_red_parent(parent, language=parent.get("language")))
 
     checkin = CheckIn(
         parent_id=parent_id,

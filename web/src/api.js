@@ -106,6 +106,14 @@ export function requestTestCheckin(family, token, parentId) {
   });
 }
 
+export function createContact(family, token, contact) {
+  return request("/contacts", { method: "POST", family, token, body: contact });
+}
+
+export function deleteContact(family, token, id) {
+  return request("/contacts", { method: "DELETE", family, token, body: { id } });
+}
+
 export function telegramBotUrl(start) {
   const base = requiredEnv("VITE_TELEGRAM_BOT_URL");
   const url = new URL(base);

@@ -116,6 +116,29 @@ export function settingsToApi(patch) {
   return out;
 }
 
+export function contactsFromApi(contacts = []) {
+  return (Array.isArray(contacts) ? contacts : []).map((contact, index) => {
+    const role = contact.role || "family";
+    const fallbackRelation = role === "child" ? "Child" : role === "neighbour" ? "Neighbour" : "Family";
+    const tg = contact.tg || contact.username || "";
+    const tgChatId = contact.tg_chat_id ?? contact.tgChatId;
+    const fallbackContact = tg || (tgChatId ? `Telegram ID ${tgChatId}` : contact.email || "");
+    const notifyLevels = Array.isArray(contact.notify_levels) ? contact.notify_levels : [];
+    return {
+      ...contact,
+      id: contact.id || contact.contact_id || `contact_${index + 1}`,
+      role,
+      name: contact.name || "Family member",
+      relation: contact.relation || fallbackRelation,
+      contact: contact.contact || fallbackContact,
+      notify:
+        contact.notify ||
+        (notifyLevels.length ? notifyLevels.join(" + ") : "Red only"),
+      tg_chat_id: tgChatId,
+    };
+  });
+}
+
 export function memberFromApi(member, index = 0, parent = {}) {
   if (!member || typeof member !== "object") return null;
   const id = member.id || member.parent_id || (index === 0 ? "primary" : `member_${index + 1}`);

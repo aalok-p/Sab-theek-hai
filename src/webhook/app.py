@@ -166,14 +166,15 @@ def _start(arg: str, chat_id, first_name: str | None) -> None:
         logger.exception("could not store parent chat id")
         _send(chat_id, "Abhi shuru nahi ho paya. Thodi der baad try kijiye.")
         return
-    welcome = i18n.render_welcome(parent)
-    question = i18n.render_consent_question(parent)
+    language = parent.get("language") or "hi-IN"
+    welcome = i18n.render_welcome(parent, language)
+    question = i18n.render_consent_question(parent, language)
     script = f"{welcome} {question}"
     try:
         voice.send_spoken(
             chat_id,
             script,
-            language_code=parent.get("language") or "hi-IN",
+            language_code=language,
             fallback_text=script,
         )
     except Exception:
@@ -224,7 +225,7 @@ def _shuru(chat_id) -> None:
     except Exception:
         logger.exception("could not tell the child about resume")
     if not parent.get("consent_at"):
-        _send(chat_id, i18n.render_consent_question(parent))
+        _send(chat_id, i18n.render_consent_question(parent, parent.get("language")))
 
 
 def _checkin(chat_id) -> None:
@@ -233,7 +234,7 @@ def _checkin(chat_id) -> None:
         _send(chat_id, i18n.render_start_help())
         return
     if not parent.get("consent_at"):
-        _send(chat_id, i18n.render_consent_question(parent))
+        _send(chat_id, i18n.render_consent_question(parent, parent.get("language")))
         return
     if parent.get("paused"):
         _send(chat_id, i18n.render_pause_ack())
@@ -306,9 +307,9 @@ def _route(update: dict) -> None:
     if not parent.get("consent_at"):
         if text and onboarding.is_affirmative(text):
             onboarding.mark_consent(parent)
-            _send(chat_id, i18n.render_consent_ack(parent))
+            _send(chat_id, i18n.render_consent_ack(parent, parent.get("language")))
         else:
-            _send(chat_id, i18n.render_consent_question(parent))
+            _send(chat_id, i18n.render_consent_question(parent, parent.get("language")))
         return
 
     if voice_note:
@@ -325,7 +326,7 @@ def _route(update: dict) -> None:
                 "kind": "voice",
             }
         )
-        _send(chat_id, i18n.render_ack())
+        _send(chat_id, i18n.render_ack(parent.get("language")))
         return
 
     if not text:
@@ -341,7 +342,7 @@ def _route(update: dict) -> None:
             "kind": "text",
         }
     )
-    _send(chat_id, i18n.render_ack())
+    _send(chat_id, i18n.render_ack(parent.get("language")))
 
 
 def lambda_handler(event, context):  # pragma: no cover - AWS entry point

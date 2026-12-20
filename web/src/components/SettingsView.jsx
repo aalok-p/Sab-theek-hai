@@ -81,7 +81,10 @@ export default function SettingsView({
         </div>
 
         <div className="border-t border-outline pt-md">
-          <Field label="Dashboard language" hint={`Showing dashboard labels and summaries in ${settings.childLanguage}.`}>
+          <Field
+            label="Dashboard &amp; voice language"
+            hint={`Saved preference. Dashboard labels are currently English; read-aloud voice uses ${settings.childLanguage}.`}
+          >
             <select
               className={inputClass}
               value={settings.childLanguage}

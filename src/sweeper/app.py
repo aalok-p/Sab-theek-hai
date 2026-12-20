@@ -151,7 +151,7 @@ def sweep_parent(
             result["actions"].append("nudge")
         elif parent_chat:
             try:
-                telegram.send_message(parent_chat, i18n.render_nudge(parent))
+                telegram.send_message(parent_chat, i18n.render_nudge(parent, parent.get("language")))
                 add_step("nudge")
                 persist()
                 result["actions"].append("nudge")

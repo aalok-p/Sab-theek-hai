@@ -587,6 +587,24 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /checkin/test
             Method: OPTIONS
+        ContactsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /contacts
+            Method: POST
+        ContactsDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /contacts
+            Method: DELETE
+        ContactsOptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /contacts
+            Method: OPTIONS
 
   # -------------------------------------------------------------------------
   # EventBridge Scheduler: per-parent 07:30 IST check-in, summary, sweeper

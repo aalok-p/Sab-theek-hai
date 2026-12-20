@@ -50,7 +50,14 @@ function WeatherIcon({ safe, className = "h-5 w-5" }) {
   return <Snowflake className={className} aria-hidden="true" />;
 }
 
-function VoiceAssistant({ reportText, onToast }) {
+const SPEECH_LANGUAGES = {
+  English: "en-IN",
+  Hindi: "hi-IN",
+  Hinglish: "hi-IN",
+  Marathi: "mr-IN",
+};
+
+function VoiceAssistant({ reportText, onToast, language = "English" }) {
   const [status, setStatus] = useState("idle");
   const [shown, setShown] = useState(false);
 
@@ -77,7 +84,7 @@ function VoiceAssistant({ reportText, onToast }) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(reportText);
       utterance.rate = 0.95;
-      utterance.lang = "en-IN";
+      utterance.lang = SPEECH_LANGUAGES[language] || "en-IN";
       utterance.onend = () => setStatus("idle");
       utterance.onerror = () => setStatus("idle");
       window.speechSynthesis.speak(utterance);
@@ -163,6 +170,7 @@ export default function TodayView({
   source,
   members = [],
   welcomeName = "Divyanshi",
+  language = "English",
   ackMap = {},
   onAck,
   onReport,
@@ -375,7 +383,7 @@ export default function TodayView({
         <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
       </button>
 
-      <VoiceAssistant reportText={voiceReport} onToast={onToast} />
+      <VoiceAssistant reportText={voiceReport} onToast={onToast} language={language} />
 
       <section className="flex flex-col gap-sm" aria-labelledby="glance-title">
         <h2 id="glance-title" className="font-title text-title-md text-on-surface">
