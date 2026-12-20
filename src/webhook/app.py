@@ -292,6 +292,9 @@ def _route(update: dict) -> None:
         file_id = voice_note.get("file_id")
         if not file_id:
             return
+        if not parent.get("consent_at"):
+            _send(chat_id, i18n.render_consent_question(parent))
+            return
         _enqueue(
             {
                 "parent_id": parent["parent_id"],
