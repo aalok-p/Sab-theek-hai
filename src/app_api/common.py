@@ -15,7 +15,11 @@ def cors_headers() -> dict:
     }
     origin = os.environ.get("APP_ORIGIN", "").strip()
     if origin:
-        headers["Access-Control-Allow-Origin"] = origin
+        values = [item.strip() for item in origin.split(",") if item.strip()]
+        if len(values) == 1:
+            headers["Access-Control-Allow-Origin"] = values[0]
+        elif values:
+            headers["Access-Control-Allow-Origin"] = "*"
     return headers
 
 

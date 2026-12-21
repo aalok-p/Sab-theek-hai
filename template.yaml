@@ -11,7 +11,11 @@ Parameters:
   AmplifyOrigin:
     Type: String
     Default: ""
-    Description: Allowed CORS origin for browser clients. Leave empty for mobile-only use.
+    Description: Allowed CORS origin for browser clients. Use a comma-separated list or * for web.
+  AppInviteLink:
+    Type: String
+    Default: "hushiee://join?code={code}"
+    Description: Invite link template shared with parents. Use your web URL for Amplify deploys.
   AlertEmail:
     Type: String
     Default: ""
@@ -208,7 +212,7 @@ Resources:
           SARVAM_STT_MODEL: !Ref SarvamSttModel
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
           APP_ORIGIN: !Ref AmplifyOrigin
-          APP_INVITE_LINK: "hushiee://join?code={code}"
+          APP_INVITE_LINK: !Ref AppInviteLink
           ALERT_TOPIC_ARN: !Ref AlertTopic
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref FamiliesTable}
