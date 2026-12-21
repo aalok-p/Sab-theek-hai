@@ -81,11 +81,8 @@ list) in the `GoogleClientIds` backend parameter, and use a development or
 release build. Preview mode simulates child sign-in in Expo Go.
 
 The app uses Expo SDK 58 and `expo-audio` for voice notes. It is Android-first.
-The backend keeps the existing SAM stack and DynamoDB tables, adds an
-`AppChatTable` for per-parent chat history, and exposes `/app/*` routes on the
-existing HTTP API. The legacy web dashboard and Telegram webhook transport have
-been retired; the old scheduled/Telegram Lambda functions remain in the stack
-for compatibility but are not used by the app.
+The backend is a mobile-only SAM stack with DynamoDB tables and `/app/*` routes
+for auth, onboarding, chat, reminders, and emergency alerts.
 
 Deploy backend changes with:
 
