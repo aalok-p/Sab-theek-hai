@@ -1,0 +1,18 @@
+import { Link } from 'react-router-dom';
+import { Page } from '../ui';
+
+export function WelcomePage() {
+  return (
+    <Page narrow center>
+      <div className="hero">
+        <div className="heart">♥</div>
+        <h1 className="hero-title">Hushiee</h1>
+        <p className="hero-tagline">Care for the ones you love.</p>
+      </div>
+      <div className="stack">
+        <Link className="btn btn-primary btn-block" to="/join">Sign in as Parent</Link>
+        <Link className="btn btn-secondary btn-block" to="/child/sign-in">Sign in as Child</Link>
+      </div>
+    </Page>
+  );
+}
