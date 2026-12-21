@@ -10,7 +10,7 @@ resolve_s3 = true
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 disable_rollback = false
-parameter_overrides = "AmplifyOrigin=\"\" GoogleClientIds=\"776662708233-du3ma5jdn6a72prpuefpnh3c4cec55d4.apps.googleusercontent.com\""
+parameter_overrides = "AmplifyOrigin=\"https://huhsiee.amplify.app\" AppInviteLink=\"https://huhsiee.amplify.app/join?code={code}\" GoogleClientIds=\"776662708233-du3ma5jdn6a72prpuefpnh3c4cec55d4.apps.googleusercontent.com,776662708233-cq2h9ffmp8q4vueckpjoh9d5q78b76oa.apps.googleusercontent.com\""
 
 [default.build.parameters]
 use_container = false
