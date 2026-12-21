@@ -1,16 +1,81 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Page } from '../ui';
+import { signInChild } from '../api';
+import { googleConfigured, renderGoogleButton } from '../google';
+import { ErrorText, Page } from '../ui';
 import type { ChildSession } from '../storage';
 
 type Props = {
   onSignedIn: (session: ChildSession, needsProfile: boolean) => void;
 };
 
-export function ChildSignInPage(_props: Props) {
+function sessionFromAuth(data: any): ChildSession {
+  return {
+    role: 'child',
+    familyId: data.family_id,
+    token: data.child_token,
+    name: data.child?.name || 'Child',
+    phone: data.child?.phone || '',
+    email: data.child?.email || '',
+  };
+}
+
+export function ChildSignInPage({ onSignedIn }: Props) {
+  const buttonRef = useRef<HTMLDivElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!googleConfigured() || !buttonRef.current) return;
+    let active = true;
+    renderGoogleButton(
+      buttonRef.current,
+      async (credential) => {
+        if (!active || busy) return;
+        setBusy(true);
+        setError('');
+        try {
+          const data = await signInChild(credential);
+          if (active) onSignedIn(sessionFromAuth(data), Boolean(data.needs_profile));
+        } catch (err) {
+          if (active) {
+            setError(err instanceof Error ? err.message : 'Could not sign in with Google.');
+            setBusy(false);
+          }
+        }
+      },
+      (message) => {
+        if (active) setError(message);
+      },
+    ).catch((err) => {
+      if (active) setError(err instanceof Error ? err.message : 'Could not load Google sign-in.');
+    });
+    return () => {
+      active = false;
+    };
+  }, [onSignedIn]);
+
   return (
     <Page narrow>
       <Link className="link-btn back" to="/">‹ Back</Link>
-      <p className="muted">Child sign-in will be added next.</p>
+      <div className="hero">
+        <div className="heart">♥</div>
+        <h1 className="title">Sign in as Child</h1>
+        <p className="subtitle">Use your Google account to manage your family dashboard.</p>
+      </div>
+      <div className="stack">
+        {googleConfigured() ? (
+          <div className="card stack" style={{ alignItems: 'center' }}>
+            <div ref={buttonRef} style={{ minHeight: 44 }} />
+            {busy ? <p className="muted">Signing in...</p> : null}
+          </div>
+        ) : (
+          <div className="card">
+            <p className="muted">Google sign-in is not set up. Add VITE_GOOGLE_CLIENT_ID and a matching backend Google client ID.</p>
+          </div>
+        )}
+        <ErrorText message={error} />
+      </div>
     </Page>
   );
 }
