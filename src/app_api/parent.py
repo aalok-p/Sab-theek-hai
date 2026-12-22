@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import json
+import logging
 import uuid
 
 from src.app_api.chat import append_message, message_view, transcribe_upload
 from src.app_api.common import json_response, require_parent
 from src.app_api.onboarding import clean_text, day_view, parent_view
-from src.common import db, i18n, timeutil, weather
+from src.common import db, i18n, llm, timeutil, weather
+
+logger = logging.getLogger(__name__)
 
 SYMPTOM_LABELS = {
     "chest_pain": "chest pain",
@@ -162,7 +166,114 @@ def medicine_reminder_ids(parent: dict) -> list[str]:
     return [item for item in ids if item]
 
 
-def process_parent_message(parent: dict, text: str) -> dict:
+def recent_parent_messages(parent_id: str, limit: int = 8) -> list[dict]:
+    rows = db.list_chat_messages(parent_id, audience="parent", limit=30)
+    picked = []
+    for row in rows[-limit:]:
+        role = row.get("role")
+        if role not in ("parent", "agent"):
+            continue
+        picked.append(
+            {
+                "role": "user" if role == "parent" else "assistant",
+                "content": str(row.get("text") or "")[:500],
+            }
+        )
+    return picked
+
+
+def build_parent_reply(parent: dict, text: str, extraction: dict, evaluation, input_kind: str) -> str:
+    language = i18n.language_code(parent.get("language"))
+    lang_name = i18n.language_name(language)
+    call = parent.get("display_name") or parent.get("name") or "there"
+    relation = parent.get("relation") or "family member"
+    summary = (extraction.get("one_line_summary") or "").strip()
+    level = evaluation.level
+    flags = evaluation.flag_ids()
+    if not llm.ready():
+        if level == "red":
+            return i18n.render_red_parent(parent, language=language)
+        if extraction.get("transcript_quality") == "unclear":
+            return i18n.render_unclear(language)
+        followup = extraction.get("needs_followup_question")
+        followup_text = i18n.render_followup(followup, language) if followup and followup != "none" else ""
+        return " ".join(part for part in (i18n.render_ack(language, call), followup_text) if part)
+
+    history = recent_parent_messages(parent["parent_id"])
+    system = (
+        f"You are Hushiee, a warm family check-in companion talking to {call}. "
+        f"Reply in {lang_name}. Keep it short (1-3 lines), natural, and caring, like WhatsApp chat. "
+        f"Address {call} warmly. Acknowledge what they said clearly. "
+        "After a normal update, reassure them and tell them you will update their family (for example: 'Main aapke parivaar ko update kar dunga'). "
+        "Ask one gentle follow-up question when helpful (how are you feeling now, did you take medicine, did you eat, did you rest). "
+        "If they said they took medicine or are feeling fine, appreciate them and still ask one small caring follow-up. "
+        "Never diagnose, never give medical advice, never suggest medicines or doses. "
+        "If there are red flags, tell them calmly to contact their family now and call 112/108 if it feels serious, keep the message supportive. "
+        "Do not mention internal systems, scores, or rules. Do not be dry or robotic."
+    )
+    context = {
+        "input_kind": input_kind,
+        "extraction_summary": summary,
+        "level": level,
+        "flags": flags,
+        "mood": extraction.get("mood"),
+        "meds_taken": extraction.get("meds_taken"),
+        "needs_followup_question": extraction.get("needs_followup_question"),
+    }
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": "Context: " + json.dumps(context, ensure_ascii=False)},
+    ]
+    if history and history[-1].get("role") == "user" and history[-1].get("content") == str(text)[:500]:
+        messages.extend(history[:-1])
+        messages.append({"role": "user", "content": text})
+    else:
+        messages.extend(history)
+        messages.append({"role": "user", "content": text})
+    try:
+        reply = llm.chat(messages, max_tokens=220, temperature=0.5).strip()
+        reply = " ".join(reply.split())
+        if reply:
+            return reply[:500]
+    except Exception:
+        logger.exception("parent chat reply generation failed")
+    if level == "red":
+        return i18n.render_red_parent(parent, language=language)
+    if extraction.get("transcript_quality") == "unclear":
+        return i18n.render_unclear(language)
+    return i18n.render_ack(language, call)
+
+
+def share_parent_summary(parent: dict, extraction: dict, level: str, input_kind: str) -> None:
+    if extraction.get("transcript_quality") == "unclear":
+        return
+    clean = " ".join((extraction.get("one_line_summary") or "").split()).strip()
+    if not clean:
+        return
+    lowered = clean.lower()
+    if lowered in {"unclear reply", "no clear reply"}:
+        return
+    has_signal = bool(extraction.get("symptoms")) or extraction.get("meds_taken") in ("yes", "no", "partial") or level in ("red", "amber")
+    mood = extraction.get("mood") or "not_clear"
+    if mood not in ("ok", "not_clear"):
+        has_signal = True
+    if not has_signal and input_kind != "voice":
+        return
+    call = parent.get("display_name") or parent.get("name") or "Parent"
+    prefix = "Voice update" if input_kind == "voice" else "Update"
+    text = f"{prefix} from {call}: {clean}"
+    append_message(
+        parent["parent_id"],
+        "child",
+        "agent",
+        text,
+        kind="parent_update",
+        level=level,
+        meta={"source": "parent_chat", "input": input_kind},
+    )
+
+
+def process_parent_message(parent: dict, text: str, input_kind: str = "text") -> dict:
     from agent.agent import analyze
     from src.common import rules
     from src.common.models import Extraction
@@ -199,7 +310,7 @@ def process_parent_message(parent: dict, text: str) -> dict:
         "parent",
         text,
         kind="chat",
-        meta={"input": "text"},
+        meta={"input": input_kind},
     )
 
     done = list(checkin.get("done_reminders") or [])
@@ -243,13 +354,9 @@ def process_parent_message(parent: dict, text: str) -> dict:
                 "channels_sent": ["app"],
             }
         )
-        reply = i18n.render_red_parent(parent, language=language)
-    elif extraction.transcript_quality == "unclear":
-        reply = i18n.render_unclear(language)
-    else:
-        followup = extraction.needs_followup_question
-        followup_text = i18n.render_followup(followup, language) if followup and followup != "none" else ""
-        reply = " ".join(part for part in (i18n.render_ack(language), followup_text) if part)
+
+    reply = build_parent_reply(parent, text, extraction.to_dict(), evaluation, input_kind)
+    share_parent_summary(parent, extraction.to_dict(), evaluation.level, input_kind)
 
     append_message(
         parent["parent_id"],
@@ -258,7 +365,7 @@ def process_parent_message(parent: dict, text: str) -> dict:
         reply,
         kind="chat",
         level=evaluation.level,
-        meta={"flags": evaluation.flag_ids()},
+        meta={"flags": evaluation.flag_ids(), "input": input_kind},
     )
     return {
         "reply": reply,
@@ -276,14 +383,16 @@ def handle_parent_chat(event: dict, body: dict):
     if error:
         return error
     text = clean_text(body.get("text"), 1500)
+    input_kind = "text"
     if not text and body.get("audio_base64"):
+        input_kind = "voice"
         try:
             text = clean_text(transcribe_upload(body, parent), 1500)
         except Exception:
             return json_response(422, {"error": "could not understand audio"})
     if not text:
         return json_response(400, {"error": "text or audio is required"})
-    result = process_parent_message(parent, text)
+    result = process_parent_message(parent, text, input_kind=input_kind)
     return json_response(200, result)
 
 

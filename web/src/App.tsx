@@ -7,6 +7,8 @@ import { ChildSetupPage } from './pages/ChildSetupPage';
 import { ChildApp } from './pages/ChildApp';
 import { ParentJoinPage } from './pages/ParentJoinPage';
 import { ParentDashboardPage } from './pages/ParentDashboardPage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
 
 function AppRoutes() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
@@ -15,7 +17,7 @@ function AppRoutes() {
   const location = useLocation();
 
   useEffect(() => {
-    if (location.pathname === '/join') return;
+    if (location.pathname === '/join' || location.pathname === '/privacy' || location.pathname === '/terms') return;
     if (session?.role === 'child') {
       if (location.pathname.startsWith('/child')) return;
       navigate('/child', { replace: true });
@@ -84,6 +86,8 @@ function AppRoutes() {
         path="/parent"
         element={session?.role === 'parent' ? <ParentDashboardPage session={session as ParentSession} onLogout={logout} /> : <Navigate to="/join" replace />}
       />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -13,6 +13,9 @@ export function WelcomePage() {
         <Link className="btn btn-primary btn-block" to="/join">Sign in as Parent</Link>
         <Link className="btn btn-secondary btn-block" to="/child/sign-in">Sign in as Child</Link>
       </div>
+      <p className="muted" style={{ marginTop: 24, textAlign: 'center' }}>
+        <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms of Service</Link>
+      </p>
     </Page>
   );
 }

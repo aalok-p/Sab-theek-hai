@@ -3,3 +3,4 @@
 strands-agents==1.70.0
 pydantic==2.14.4
 boto3==1.45.5
+aws-bedrock-token-generator==1.1.0

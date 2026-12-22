@@ -26,13 +26,21 @@ Parameters:
     Description: SSM SecureString parameter holding the Sarvam API subscription key.
   SarvamSttModel:
     Type: String
-    Default: saaras:v3
-    AllowedValues: ["saaras:v3", "saaras:v2.5"]
+    Default: saaras:v4
+    AllowedValues: ["saaras:v4", "saaras:v3", "saaras:v2.5"]
     Description: Sarvam STT model for voice note transcription.
   BedrockModelIdParam:
     Type: String
     Default: /sth/bedrock_model_id
     Description: SSM parameter holding the Bedrock model/inference profile ID.
+  LlmBaseUrl:
+    Type: String
+    Default: https://bedrock-mantle.ap-south-1.api.aws/v1
+    Description: OpenAI-compatible chat completions API base URL.
+  LlmModel:
+    Type: String
+    Default: deepseek.v3.1
+    Description: Chat model used through the API provider.
   GoogleClientIds:
     Type: String
     Default: ""
@@ -44,7 +52,7 @@ Conditions:
 Globals:
   Function:
     Runtime: python3.12
-    Architectures: [arm64]
+    Architectures: [x86_64]
     MemorySize: 512
     Timeout: 30
     Layers: [!Ref AgentLayer]
@@ -60,7 +68,7 @@ Resources:
       Description: strands-agents 1.70.0, pydantic 2.14.4, boto3 1.45.5
       ContentUri: layers/agent
       CompatibleRuntimes: [python3.12]
-      CompatibleArchitectures: [arm64]
+      CompatibleArchitectures: [x86_64]
     Metadata:
       BuildMethod: python3.12
     RetentionPolicy: Delete
@@ -211,6 +219,8 @@ Resources:
           SARVAM_API_KEY_PARAM: !Ref SarvamApiKeyParam
           SARVAM_STT_MODEL: !Ref SarvamSttModel
           MODEL_ID_PARAM: !Ref BedrockModelIdParam
+          LLM_BASE_URL: !Ref LlmBaseUrl
+          LLM_MODEL: !Ref LlmModel
           APP_ORIGIN: !Ref AmplifyOrigin
           APP_INVITE_LINK: !Ref AppInviteLink
           ALERT_TOPIC_ARN: !Ref AlertTopic
@@ -225,7 +235,11 @@ Resources:
         - DynamoDBCrudPolicy: {TableName: !Ref ChildAuthTable}
         - Statement:
             - Effect: Allow
-              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+                - bedrock:CallWithBearerToken
+                - bedrock-mantle:*
               Resource: "*"
             - Effect: Allow
               Action: [ssm:GetParameter]

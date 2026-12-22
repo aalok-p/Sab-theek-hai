@@ -214,12 +214,13 @@ def render_welcome(parent: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> 
     )
 
 
-def render_ack(language: str = DEFAULT_LANGUAGE) -> str:
+def render_ack(language: str = DEFAULT_LANGUAGE, name: str = "") -> str:
+    who = f" {name}" if name else ""
     if _is_kannada(language):
-        return "ಕೇಳಿಸಿಕೊಂಡೆ, ಧನ್ಯವಾದಗಳು."
+        return f"ಸರಿ{who}, ಕೇಳಿಸಿಕೊಂಡೆ. ನಾನು ನಿಮ್ಮ ಕುಟುಂಬಕ್ಕೆ ತಿಳಿಸುತ್ತೇನೆ. ನೀವು ಜಾಗ್ರತೆ ವಹಿಸಿ."
     if _is_english(language):
-        return "Got it, thank you."
-    return "Sun liya, dhanyavaad."
+        return f"Okay{who}, I heard you. I will update your family. Please take care."
+    return f"Theek hai{who}, sun liya maine. Main aapke parivaar ko update kar dunga. Aap apna khayal rakhiye."
 
 
 def render_unclear(language: str = DEFAULT_LANGUAGE) -> str:
