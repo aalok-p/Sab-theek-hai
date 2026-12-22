@@ -71,7 +71,7 @@ export function ChildSignInPage({ onSignedIn }: Props) {
     <Page narrow>
       <Link className="link-btn back" to="/">‹ Back</Link>
       <div className="hero">
-        <div className="heart">♥</div>
+        <img src="/logo.png" alt="Hushiee logo" style={{ width: 88, height: 88, objectFit: 'contain', marginBottom: 8 }} />
         <h1 className="title">Sign in as Child</h1>
         <p className="subtitle">Use your Google account to manage your family dashboard.</p>
       </div>

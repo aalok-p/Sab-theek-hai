@@ -5,7 +5,7 @@ export function WelcomePage() {
   return (
     <Page narrow center>
       <div className="hero">
-        <div className="heart">♥</div>
+        <img src="/logo.png" alt="Hushiee logo" style={{ width: 88, height: 88, objectFit: 'contain', marginBottom: 8 }} />
         <h1 className="hero-title">Hushiee</h1>
         <p className="hero-tagline">Care for the ones you love.</p>
       </div>
