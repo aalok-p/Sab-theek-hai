@@ -24,6 +24,8 @@ export function ChildSignInPage({ onSignedIn }: Props) {
   const buttonRef = useRef<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [accessEmail, setAccessEmail] = useState('');
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     if (!googleConfigured() || !buttonRef.current) return;
@@ -55,6 +57,16 @@ export function ChildSignInPage({ onSignedIn }: Props) {
     };
   }, [onSignedIn]);
 
+  function submitAccessRequest(e: React.FormEvent) {
+    e.preventDefault();
+    const email = accessEmail.trim();
+    if (!email) return;
+    const subject = encodeURIComponent('Hushiee early access request');
+    const body = encodeURIComponent(`Hi,\n\nPlease add me to the Hushiee test list.\n\nMy Google email: ${email}\n`);
+    window.location.href = `mailto:alokpal2803@gmail.com?subject=${subject}&body=${body}`;
+    setSent(true);
+  }
+
   return (
     <Page narrow>
       <Link className="link-btn back" to="/">‹ Back</Link>
@@ -76,10 +88,24 @@ export function ChildSignInPage({ onSignedIn }: Props) {
         )}
         <div className="card" style={{ background: '#fbfaf7' }}>
           <p className="label" style={{ marginBottom: 6 }}>First time here?</p>
-          <p className="muted" style={{ margin: 0 }}>
-            Hushiee is in early access. Send your Google email to{' '}
-            <a href="mailto:alokpal2803@gmail.com">alokpal2803@gmail.com</a> and we will add you to the test list so you can sign in.
+          <p className="muted" style={{ margin: '0 0 12px 0' }}>
+            Hushiee is in early access. Drop your Google email and we will add you to the test list.
           </p>
+          {sent ? (
+            <p className="muted" style={{ margin: 0, color: 'var(--green)' }}>Thanks. Your mail app should open with the request.</p>
+          ) : (
+            <form onSubmit={submitAccessRequest} className="row" style={{ gap: 8 }}>
+              <input
+                className="input"
+                type="email"
+                placeholder="your@gmail.com"
+                value={accessEmail}
+                onChange={(e) => setAccessEmail(e.target.value)}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <button className="btn btn-secondary btn-small" type="submit">Send</button>
+            </form>
+          )}
         </div>
         <ErrorText message={error} />
       </div>
