@@ -74,6 +74,13 @@ export function ChildSignInPage({ onSignedIn }: Props) {
             <p className="muted">Google sign-in is not set up. Add VITE_GOOGLE_CLIENT_ID and a matching backend Google client ID.</p>
           </div>
         )}
+        <div className="card" style={{ background: '#fbfaf7' }}>
+          <p className="label" style={{ marginBottom: 6 }}>First time here?</p>
+          <p className="muted" style={{ margin: 0 }}>
+            Hushiee is in early access. Send your Google email to{' '}
+            <a href="mailto:alokpal2803@gmail.com">alokpal2803@gmail.com</a> and we will add you to the test list so you can sign in.
+          </p>
+        </div>
         <ErrorText message={error} />
       </div>
     </Page>
